@@ -1,15 +1,18 @@
 ---
 name: postey
-version: 1.0.1
+version: 1.0.2
 description: >
-  Draft, schedule and publish social posts with Postey across X, LinkedIn, Instagram,
-  TikTok, YouTube, Threads, Bluesky, Facebook and Pinterest, through Postey's hosted MCP
-  server. Writes one caption per network against its real limits, validates it, and
-  publishes or schedules only after the user approves.
+  Run social media with Postey across X, LinkedIn, Instagram, TikTok, YouTube, Threads,
+  Bluesky, Facebook and Pinterest, through Postey's hosted MCP server: one caption per
+  network, validated and published or scheduled only after the user approves; comment-to-DM
+  automations on Instagram and X; comment replies; a Store for digital products and bookings;
+  virality review and team approval.
 when_to_use: >
   Use when the user asks to draft a tweet or thread, post to LinkedIn, write captions for
   several networks, schedule or publish a post, check what is scheduled or published, attach
-  an image or video, turn a video URL into posts, or manage social media drafts in Postey.
+  an image or video, turn a video into posts, send a DM to everyone who comments on a post,
+  reply to comments, sell a digital product or bookings from a Store, or manage social media
+  drafts in Postey.
 ---
 
 # Postey
@@ -111,6 +114,36 @@ transcript (never paste the raw transcript), then `create_post`.
 Add 2 to 3 tags after creating a post. Read `postey://accounts/{account_id}/tags` first and reuse
 an existing name with its exact casing (`Marketing` and `marketing` are two tags). `add_tag` needs
 ADMIN; `remove_tag` undoes a mis-tag.
+
+## Comment-to-DM Automations
+
+`comment_automation` sends a DM, and a public reply, to everyone who comments on one Instagram or
+X post, optionally only when the comment has a keyword. Pick the post with `get_posts`; a live
+post's `automation` field shows any running one, and `get_automations` lists them all.
+
+- Turning one on for a **live** post DMs real people at once: show the DM text and get the
+  user's explicit yes in this turn.
+- A draft or scheduled post waits and turns on when it goes live.
+- Paid plans only; a Free account gets a `plan_limit` error. Say so, don't retry.
+
+## Comments
+
+`get_platform_comments` reads comments on a published post; `reply_comment` answers one. Draft
+the reply and get the user's yes before sending: it posts publicly under their name.
+`get_internal_comments` holds the team's review notes on a draft.
+
+## Store
+
+A Store sells digital products, bookings and other items from the account's own page.
+
+- **Set up in order:** `create_store`, `set_store_country`, `create_store_item`,
+  `open_store_payments`, `publish_store`. `create_store` previews the page address first; save it
+  only after the user approves that exact address.
+- **Design:** `store_designer` opens a live preview; `update_store_design`,
+  `update_store_profile` and `update_store_sections` change the draft.
+- **Selling:** `get_store_orders`, `get_store_bookings`, `get_store_earnings`,
+  `get_store_payouts` and `get_store_analytics` report what sold.
+- `publish_store` makes the page public: it waits for the user's yes, like a post.
 
 ## Ask, Don't Guess
 

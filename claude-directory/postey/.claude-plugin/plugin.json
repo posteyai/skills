@@ -1,8 +1,8 @@
 {
   "name": "postey",
   "displayName": "Postey",
-  "description": "Draft, schedule and publish social posts across X, LinkedIn, Instagram, TikTok, YouTube, Threads, Bluesky, Facebook and Pinterest through Postey's hosted MCP server. One caption per network, written to each one's limits; nothing goes out until you approve it.",
-  "version": "1.0.1",
+  "description": "Run your social media from Claude: write, schedule and publish to X, LinkedIn, Instagram, TikTok, YouTube, Threads, Bluesky, Facebook and Pinterest; auto-DM everyone who comments on your Instagram and X posts; reply to comments; sell digital products and bookings from your own Store; and get a virality review and team approval before anything goes out. 60 tools, one caption per network, nothing publishes without your OK.",
+  "version": "1.0.2",
   "author": {
     "name": "Postey",
     "url": "https://postey.ai"
