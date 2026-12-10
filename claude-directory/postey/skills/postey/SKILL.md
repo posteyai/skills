@@ -1,15 +1,19 @@
 ---
 name: postey
-version: 1.0.1
+version: 1.0.2
 description: >
-  Draft, schedule and publish social posts with Postey across X, LinkedIn, Instagram,
-  TikTok, YouTube, Threads, Bluesky, Facebook and Pinterest, through Postey's hosted MCP
-  server. Writes one caption per network against its real limits, validates it, and
-  publishes or schedules only after the user approves.
+  Run social media with Postey across X, LinkedIn, Instagram, TikTok, YouTube, Threads,
+  Bluesky, Facebook and Pinterest, through Postey's hosted MCP server: one caption per
+  network, validated and published or scheduled only after the user approves; comment-to-DM
+  automations on Instagram and X; comment replies; your own Store page to sell digital products
+  and bookings and get paid out; post and Store analytics; teams with roles and permissions for agencies and brands; virality
+  review.
 when_to_use: >
   Use when the user asks to draft a tweet or thread, post to LinkedIn, write captions for
   several networks, schedule or publish a post, check what is scheduled or published, attach
-  an image or video, turn a video URL into posts, or manage social media drafts in Postey.
+  an image or video, turn a video into posts, send a DM to everyone who comments on a post,
+  reply to comments, set up a Store page and sell a digital product or bookings, check payouts,
+  see how posts or the Store performed, or manage social media drafts in Postey.
 ---
 
 # Postey
@@ -54,8 +58,8 @@ is no local script: every read and every write is an MCP tool or resource.
 
 1. **Resolve the account** as above.
 2. **Get writing guidance**: the `compose-post` prompt, or
-   [caption-playbook](references/caption-playbook.md) and
-   [hook-formulas](references/hook-formulas.md).
+   `caption-playbook` and
+   `hook-formulas`.
 3. **Create the draft** with `create_post`. It returns a `post_id`. Several platforms go in
    **one** call through `additional_platforms`, each with its own hand-written content. One
    `post_id` per topic; never a separate draft per platform for the same content.
@@ -112,6 +116,53 @@ Add 2 to 3 tags after creating a post. Read `postey://accounts/{account_id}/tags
 an existing name with its exact casing (`Marketing` and `marketing` are two tags). `add_tag` needs
 ADMIN; `remove_tag` undoes a mis-tag.
 
+## Comment-to-DM Automations
+
+`comment_automation` sends a DM, and a public reply, to everyone who comments on one Instagram or
+X post, optionally only when the comment has a keyword. Pick the post with `get_posts`; a live
+post's `automation` field shows any running one, and `get_automations` lists them all.
+
+- Turning one on for a **live** post DMs real people at once: show the DM text and get the
+  user's explicit yes in this turn.
+- A draft or scheduled post waits and turns on when it goes live.
+- Paid plans only; a Free account gets a `plan_limit` error. Say so, don't retry.
+
+## Comments
+
+`get_platform_comments` reads comments on a published post; `reply_comment` answers one. Draft
+the reply and get the user's yes before sending: it posts publicly under their name.
+`get_internal_comments` holds the team's review notes on a draft.
+
+## Store
+
+A Store is the account's own page: it sells digital products, bookings and other items, takes
+payment, and pays the seller out.
+
+- **Set up in order:** `create_store`, `set_store_country`, `create_store_item`,
+  `open_store_payments`, `publish_store`. `create_store` previews the page address first; save it
+  only after the user approves that exact address.
+- **Design:** `store_designer` opens a live preview; `update_store_design`,
+  `update_store_profile` and `update_store_sections` change the draft.
+- **Getting paid:** `open_store_payments` connects payouts; `get_store_earnings` and
+  `get_store_payouts` show what was earned and paid out.
+- **Selling:** `get_store_orders` and `get_store_bookings` list sales; `resend_download_links`
+  re-sends a buyer's files.
+- `publish_store` makes the page public: it waits for the user's yes, like a post.
+
+## Analytics
+
+- **Posts:** read `postey://posts/{post_id}/analytics` for a published post's performance.
+- **Store:** `get_store_analytics` gives views, clicks, conversion, revenue and top items over a
+  window (7, 30 or 90 days, or custom). Some plans don't include it; a `plan_limit` error says so.
+
+## Teams
+
+Agencies and brands run Postey as teams: each member has a role, and the role decides what they
+may do. `get_teams` and `get_team_info` show the user's teams; `postey://teams/{team_id}/members`
+lists members and roles. A write the role doesn't allow fails with a permission error: say which
+role it needs, don't retry. `get_internal_comments` shows the team's review notes on a draft.
+Teams and roles are set up in the Postey app.
+
 ## Ask, Don't Guess
 
 - **Instagram**: ask for `post_type` (feed, reel or story). Never assume feed.
@@ -126,12 +177,12 @@ ADMIN; `remove_tag` undoes a mis-tag.
 
 ## References
 
-Loaded when you write captions:
+In the `references` folder, loaded when you write captions:
 
-- [caption-playbook](references/caption-playbook.md): the rules every caption follows
-- [platform-archetypes](references/platform-archetypes.md): per-platform structure, hashtags, CTAs
-- [hook-formulas](references/hook-formulas.md): writing the first line
-- [post-structures](references/post-structures.md): post templates by goal
-- [thread-and-video-formats](references/thread-and-video-formats.md): threads, reels, carousels
-- [x-algorithm](references/x-algorithm.md): how X ranks posts
-- [brand-profile-template](references/brand-profile-template.md): capturing a brand's voice
+- `caption-playbook`: the rules every caption follows
+- `platform-archetypes`: per-platform structure, hashtags, CTAs
+- `hook-formulas`: writing the first line
+- `post-structures`: post templates by goal
+- `thread-and-video-formats`: threads, reels, carousels
+- `x-algorithm`: how X ranks posts
+- `brand-profile-template`: capturing a brand's voice

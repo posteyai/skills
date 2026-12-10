@@ -27,7 +27,7 @@ the failure they prevent is invisible until after publication.
    [Account Selection](../SKILL.md#account-selection) for the etiquette; it is not optional even
    when there is only one account.
 2. **Get writing guidance** — the `compose-post` prompt, or the caption references
-   ([caption-playbook.md](caption-playbook.md), [hook-formulas.md](hook-formulas.md)).
+   (`caption-playbook`, `hook-formulas`).
 3. **Create the draft** — `create_post`. Returns `post_id`.
    - Multi-platform goes in **one** call via `additional_platforms`, each platform carrying its
      own hand-written content. See
