@@ -1,6 +1,6 @@
 # Hook Formulas & Quality Gates
 
-Part of the `postey` skill. Loaded on demand; see SKILL.md "Content Flows".
+Part of the `postey` skill. Loaded on demand; see "Content Flows" in the main skill file.
 
 ## Hook Formulas
 

@@ -7,20 +7,11 @@ Threads, Bluesky, Facebook and Pinterest from Claude, through Postey's hosted MC
 - Validation and an optional virality review before anything goes out
 - Nothing publishes or schedules until you approve the exact copy
 
-## Install
+## Getting started
 
-In Claude, add **Postey** from the plugin directory, then sign in to Postey when Claude first
-uses it. In Claude Code:
-
-```
-claude plugin marketplace add posteyai/skills
-claude plugin install postey@postey-skills
-```
-
-That installs the full Postey skill, which also uploads local files from your computer.
+Add **Postey** from the Claude plugin directory, then sign in to Postey the first time Claude
+uses it.
 
 ## Support
 
-- Docs: https://postey.ai/mcp
-- Support: https://postey.ai/policies/support
-- Privacy: https://postey.ai/policies/privacy
+Docs, support and the privacy policy are linked from this plugin's directory listing.

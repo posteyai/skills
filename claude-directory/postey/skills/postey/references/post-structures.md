@@ -1,6 +1,6 @@
 # Post Structures
 
-Part of the `postey` skill. Loaded on demand; see SKILL.md "Content Flows".
+Part of the `postey` skill. Loaded on demand; see "Content Flows" in the main skill file.
 
 Eighteen structures, each with the condition that selects it, the shape it takes, its length
 rule, and the way it usually fails. Derived from measured top-vs-bottom quintile analysis of
@@ -10,8 +10,8 @@ high-performing operator accounts on X.
 because that is the decision. If no WHEN matches what the user actually has, the post is not
 ready — go back for material rather than forcing a shape onto thin content.
 
-Pair this with [hook-formulas.md](hook-formulas.md) for the opening line and the AI-tells scrub,
-and [platform-archetypes.md](platform-archetypes.md) for how the chosen structure is dressed per
+Pair this with [hook-formulas](hook-formulas.md) for the opening line and the AI-tells scrub,
+and [platform-archetypes]([the platform archetypes](platform-archetypes.md)) for how the chosen structure is dressed per
 network.
 
 ## Contents
@@ -205,7 +205,7 @@ replies punish it.
 
 One thing here **is** grounded: on Instagram and TikTok the structure governs the **spoken** hook,
 not the caption. The caption follows its platform archetype
-([platform-archetypes.md](platform-archetypes.md)), and the structure only shapes the first line.
+([platform-archetypes]([the platform archetypes](platform-archetypes.md))), and the structure only shapes the first line.
 
 The rest is inference from what each structure depends on:
 
@@ -229,9 +229,9 @@ what tells you whether a structure survives a surface this table never anticipat
 4. Density: is it under ~140 characters, or over ~600 with new facts throughout? If it is in the
    200–500 dead zone, cut it to a line or add material.
 5. What makes someone reply? What makes someone bookmark? Answer both.
-6. Run the AI-tells scrub in [hook-formulas.md](hook-formulas.md) — em-dashes, stacked
+6. Run the AI-tells scrub in [hook-formulas](hook-formulas.md) — em-dashes, stacked
    period-rhythm, buzzwords, mission-statement closers.
 7. Is every number and name verified?
 8. Is there one detail only this author could have written?
 9. Does the last line land on the non-obvious part?
-10. Is any external link moved to the first reply? See [x-algorithm.md](x-algorithm.md).
+10. Is any external link moved to the first reply? See [x-algorithm](x-algorithm.md).
