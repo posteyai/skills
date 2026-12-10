@@ -4,7 +4,7 @@ Part of the `postey` skill. Loaded on demand; see "Content Flows" in the main sk
 
 Style authority for captions: where another file disagrees on style (hashtag counts, CTA
 style, thread length), this file wins. Hard limits (character caps, media specs) come from
-the `postey://platform-limits` MCP resource; the numbers here are working targets.
+the `platform-limits` MCP resource; the numbers here are working targets.
 
 
 ### X (Twitter)
