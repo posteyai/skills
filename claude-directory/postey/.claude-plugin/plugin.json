@@ -1,7 +1,7 @@
 {
   "name": "postey",
   "displayName": "Postey",
-  "description": "Run your social media from Claude: write, schedule and publish to X, LinkedIn, Instagram, TikTok, YouTube, Threads, Bluesky, Facebook and Pinterest; auto-DM everyone who comments on your Instagram and X posts; reply to comments; sell digital products and bookings from your own Store; and get a virality review and team approval before anything goes out. 60 tools, one caption per network, nothing publishes without your OK.",
+  "description": "Run your social media and your store from Claude. Write, schedule and publish to X, LinkedIn, Instagram, TikTok, YouTube, Threads, Bluesky, Facebook and Pinterest. Auto-DM everyone who comments on your Instagram and X posts, and reply to comments. Build your own Store page, sell digital products and bookings, and get paid out. Track post and Store analytics. Agencies and brands work as teams, with roles and permissions for every member. 60 tools; nothing publishes without your OK.",
   "version": "1.0.2",
   "author": {
     "name": "Postey",

@@ -6,7 +6,9 @@ Threads, Bluesky, Facebook and Pinterest from Claude, through Postey's hosted MC
 - One caption per network, written to that network's real limits
 - Validation and an optional virality review before anything goes out
 - Comment-to-DM automations on Instagram and X, plus replies to comments
-- A Store for selling digital products and bookings, with orders, earnings and payouts
+- Your own Store page: sell digital products and bookings and get paid out
+- Post and Store analytics: views, clicks, sales and revenue
+- Teams for agencies and brands, with roles and permissions
 - Nothing publishes or schedules until you approve the exact copy
 
 ## Example prompts

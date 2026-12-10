@@ -5,14 +5,15 @@ description: >
   Run social media with Postey across X, LinkedIn, Instagram, TikTok, YouTube, Threads,
   Bluesky, Facebook and Pinterest, through Postey's hosted MCP server: one caption per
   network, validated and published or scheduled only after the user approves; comment-to-DM
-  automations on Instagram and X; comment replies; a Store for digital products and bookings;
-  virality review and team approval.
+  automations on Instagram and X; comment replies; your own Store page to sell digital products
+  and bookings and get paid out; post and Store analytics; teams with roles and permissions for agencies and brands; virality
+  review.
 when_to_use: >
   Use when the user asks to draft a tweet or thread, post to LinkedIn, write captions for
   several networks, schedule or publish a post, check what is scheduled or published, attach
   an image or video, turn a video into posts, send a DM to everyone who comments on a post,
-  reply to comments, sell a digital product or bookings from a Store, or manage social media
-  drafts in Postey.
+  reply to comments, set up a Store page and sell a digital product or bookings, check payouts,
+  see how posts or the Store performed, or manage social media drafts in Postey.
 ---
 
 # Postey
@@ -134,16 +135,33 @@ the reply and get the user's yes before sending: it posts publicly under their n
 
 ## Store
 
-A Store sells digital products, bookings and other items from the account's own page.
+A Store is the account's own page: it sells digital products, bookings and other items, takes
+payment, and pays the seller out.
 
 - **Set up in order:** `create_store`, `set_store_country`, `create_store_item`,
   `open_store_payments`, `publish_store`. `create_store` previews the page address first; save it
   only after the user approves that exact address.
 - **Design:** `store_designer` opens a live preview; `update_store_design`,
   `update_store_profile` and `update_store_sections` change the draft.
-- **Selling:** `get_store_orders`, `get_store_bookings`, `get_store_earnings`,
-  `get_store_payouts` and `get_store_analytics` report what sold.
+- **Getting paid:** `open_store_payments` connects payouts; `get_store_earnings` and
+  `get_store_payouts` show what was earned and paid out.
+- **Selling:** `get_store_orders` and `get_store_bookings` list sales; `resend_download_links`
+  re-sends a buyer's files.
 - `publish_store` makes the page public: it waits for the user's yes, like a post.
+
+## Analytics
+
+- **Posts:** read `postey://posts/{post_id}/analytics` for a published post's performance.
+- **Store:** `get_store_analytics` gives views, clicks, conversion, revenue and top items over a
+  window (7, 30 or 90 days, or custom). Some plans don't include it; a `plan_limit` error says so.
+
+## Teams
+
+Agencies and brands run Postey as teams: each member has a role, and the role decides what they
+may do. `get_teams` and `get_team_info` show the user's teams; `postey://teams/{team_id}/members`
+lists members and roles. A write the role doesn't allow fails with a permission error: say which
+role it needs, don't retry. `get_internal_comments` shows the team's review notes on a draft.
+Teams and roles are set up in the Postey app.
 
 ## Ask, Don't Guess
 
