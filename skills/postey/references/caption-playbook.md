@@ -1,14 +1,14 @@
 # Caption Playbook
 
-Part of the `postey` skill. Loaded on demand; see SKILL.md "Content Flows".
+Part of the `postey` skill. Loaded on demand; see "Content Flows" in the main skill file.
 
 The shared rulebook every content flow cites. Read the universal rules before drafting;
 consult the sibling references for platform specifics:
 
-- `platform-archetypes.md`: per-platform caption structure, hashtags, lengths, CTA mapping
-- `hook-formulas.md`: hook construction and quality gates
-- `x-algorithm.md`: X ranking mechanics (public sources)
-- `thread-and-video-formats.md`: thread, reel, carousel, and trend-content formats
+- [the platform archetypes]([the platform archetypes](platform-archetypes.md)): per-platform caption structure, hashtags, lengths, CTA mapping
+- [the hook formulas](hook-formulas.md): hook construction and quality gates
+- [the X algorithm notes](x-algorithm.md): X ranking mechanics (public sources)
+- [the thread and video formats](thread-and-video-formats.md): thread, reel, carousel, and trend-content formats
 
 ## Universal Workflow Rules
 
@@ -16,7 +16,7 @@ These apply to every content task, on every platform.
 
 1. **Verify connected platforms first.** Read `postey://accounts` (or call `get_accounts` if your client cannot read MCP resources) at the start of every session. Never assume a static platform list; platforms get connected and disconnected at any time. "All platforms" means the platforms currently connected to the target account, not a default set.
 2. **Draft, never publish. Scheduling counts as publishing.** Create everything as a DRAFT. Publishing happens only after the user explicitly approves. A scheduled post publishes itself, so `schedule_post` is held to the same gate: propose times, schedule only after the user approves both content and times, with times at least 10 minutes in the future in UTC ISO-8601. First drafts are never final; present and wait for feedback.
-3. **One caption per platform.** Never copy-paste the same text everywhere. Each connected platform gets a hand-crafted caption matching that platform's archetype (platform-archetypes.md). The idea carries across platforms; the voice and mechanics adapt.
+3. **One caption per platform.** Never copy-paste the same text everywhere. Each connected platform gets a hand-crafted caption matching that platform's archetype ([the platform archetypes](platform-archetypes.md)). The idea carries across platforms; the voice and mechanics adapt.
 4. **The transcript or source material is the seed, not the script.** Captions are written fresh in the platform voice, never copied verbatim from a transcript, brief, or source post.
 5. **User instructions override archetypes.** If the user supplies a hook phrase, it becomes the literal first line, quirks and all. If the user says "short caption" or "3 punchy lines," obey literally: no CTA, no numbered sections, no hashtag block.
 6. **Stay on the stated topic.** When the user narrows scope ("just write about X"), do not weave in adjacent products, campaigns, or topics you happen to know about.

@@ -1,6 +1,6 @@
 ---
 name: postey
-version: 1.0.0
+version: 1.0.1
 description: >
   Draft, schedule and publish social posts with Postey across X, LinkedIn, Instagram,
   TikTok, YouTube, Threads, Bluesky, Facebook and Pinterest, through Postey's hosted MCP
@@ -14,8 +14,8 @@ when_to_use: >
 
 # Postey
 
-Create, schedule and publish social media posts through [Postey](https://postey.ai). Everything
-here runs on the Postey MCP server that this plugin connects (`https://mcp.postey.ai/mcp`). There
+Create, schedule and publish social media posts through Postey. Everything
+here runs on the Postey MCP server that ships with this plugin. There
 is no local script: every read and every write is an MCP tool or resource.
 
 ## Before Anything Else
@@ -54,8 +54,8 @@ is no local script: every read and every write is an MCP tool or resource.
 
 1. **Resolve the account** as above.
 2. **Get writing guidance**: the `compose-post` prompt, or
-   [caption-playbook.md](references/caption-playbook.md) and
-   [hook-formulas.md](references/hook-formulas.md).
+   [caption-playbook](references/caption-playbook.md) and
+   [hook-formulas](references/hook-formulas.md).
 3. **Create the draft** with `create_post`. It returns a `post_id`. Several platforms go in
    **one** call through `additional_platforms`, each with its own hand-written content. One
    `post_id` per topic; never a separate draft per platform for the same content.
@@ -128,10 +128,10 @@ ADMIN; `remove_tag` undoes a mis-tag.
 
 Loaded when you write captions:
 
-- [caption-playbook.md](references/caption-playbook.md): the rules every caption follows
-- [platform-archetypes.md](references/platform-archetypes.md): per-platform structure, hashtags, CTAs
-- [hook-formulas.md](references/hook-formulas.md): writing the first line
-- [post-structures.md](references/post-structures.md): post templates by goal
-- [thread-and-video-formats.md](references/thread-and-video-formats.md): threads, reels, carousels
-- [x-algorithm.md](references/x-algorithm.md): how X ranks posts
-- [brand-profile-template.md](references/brand-profile-template.md): capturing a brand's voice
+- [caption-playbook](references/caption-playbook.md): the rules every caption follows
+- [platform-archetypes](references/platform-archetypes.md): per-platform structure, hashtags, CTAs
+- [hook-formulas](references/hook-formulas.md): writing the first line
+- [post-structures](references/post-structures.md): post templates by goal
+- [thread-and-video-formats](references/thread-and-video-formats.md): threads, reels, carousels
+- [x-algorithm](references/x-algorithm.md): how X ranks posts
+- [brand-profile-template](references/brand-profile-template.md): capturing a brand's voice

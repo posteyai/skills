@@ -1,10 +1,10 @@
 # X Algorithm Notes (Public Sources)
 
-Part of the `postey` skill. Loaded on demand; see SKILL.md "Content Flows".
+Part of the `postey` skill. Loaded on demand; see "Content Flows" in the main skill file.
 
 ## X Algorithm Rules Worth Teaching Any Agent
 
-Grounded in public sources: the open-sourced ranking code at `github.com/xai-org/x-algorithm` and `github.com/twitter/the-algorithm`, plus large-scale public analyses of post-performance data (including a study of 18.8M posts across 71,000 accounts). Weight figures are approximate, derived from third-party code reviews; re-check the repositories for updates.
+Grounded in public sources: X's open-sourced ranking code (xai-org/x-algorithm and twitter/the-algorithm on GitHub), plus large-scale public analyses of post-performance data (including a study of 18.8M posts across 71,000 accounts). Weight figures are approximate, derived from third-party code reviews; re-check those repositories for updates.
 
 **How ranking works (simplified):** candidates come from accounts you follow plus embedding-similarity retrieval; a transformer model predicts the probability of each user action (like, reply, repost, bookmark, dwell, follow, and negative actions like mute/report); the final score is a weighted sum of those probabilities. An author-diversity penalty limits repetition.
 
