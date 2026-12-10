@@ -16,7 +16,7 @@ the `postey://platform-limits` MCP resource; the numbers here are working target
 - **Hashtags:** none. **Emojis:** none in organic posts.
 - **Length:** know the account's tier. Standard accounts cap at 280 characters; Premium accounts allow long-form (up to 25K). Don't pad; cut anything that doesn't earn its place.
 - **Video-forward variant:** when the video is the content, write 3 punchy lines max (scene-setting, one hard stat, short close). No CTA, no hashtags.
-- **External links:** never in the main post (see [the X algorithm notes](x-algorithm.md)). Put the link in the first reply.
+- **External links:** never in the main post (see `x-algorithm`). Put the link in the first reply.
 - **Quote posts:** append the original post URL at the end of the text so it renders as an embed.
 
 ### LinkedIn

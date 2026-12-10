@@ -9,10 +9,11 @@ Threads, Bluesky, Facebook and Pinterest from Claude, through Postey's hosted MC
 - A Store for selling digital products and bookings, with orders, earnings and payouts
 - Nothing publishes or schedules until you approve the exact copy
 
-## Getting started
+## Example prompts
 
-Add **Postey** from the Claude plugin directory, then sign in to Postey the first time Claude
-uses it.
+- Write a launch post for X, LinkedIn and Instagram, one caption each, and schedule it for 9am.
+- DM everyone who comments "guide" on my latest Instagram reel.
+- Set up a Store and list my ebook for 19 dollars.
 
 ## Support
 

@@ -57,8 +57,8 @@ is no local script: every read and every write is an MCP tool or resource.
 
 1. **Resolve the account** as above.
 2. **Get writing guidance**: the `compose-post` prompt, or
-   [caption-playbook](references/caption-playbook.md) and
-   [hook-formulas](references/hook-formulas.md).
+   `caption-playbook` and
+   `hook-formulas`.
 3. **Create the draft** with `create_post`. It returns a `post_id`. Several platforms go in
    **one** call through `additional_platforms`, each with its own hand-written content. One
    `post_id` per topic; never a separate draft per platform for the same content.
@@ -159,12 +159,12 @@ A Store sells digital products, bookings and other items from the account's own 
 
 ## References
 
-Loaded when you write captions:
+In the `references` folder, loaded when you write captions:
 
-- [caption-playbook](references/caption-playbook.md): the rules every caption follows
-- [platform-archetypes](references/platform-archetypes.md): per-platform structure, hashtags, CTAs
-- [hook-formulas](references/hook-formulas.md): writing the first line
-- [post-structures](references/post-structures.md): post templates by goal
-- [thread-and-video-formats](references/thread-and-video-formats.md): threads, reels, carousels
-- [x-algorithm](references/x-algorithm.md): how X ranks posts
-- [brand-profile-template](references/brand-profile-template.md): capturing a brand's voice
+- `caption-playbook`: the rules every caption follows
+- `platform-archetypes`: per-platform structure, hashtags, CTAs
+- `hook-formulas`: writing the first line
+- `post-structures`: post templates by goal
+- `thread-and-video-formats`: threads, reels, carousels
+- `x-algorithm`: how X ranks posts
+- `brand-profile-template`: capturing a brand's voice

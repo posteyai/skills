@@ -80,4 +80,4 @@ A repeatable daily/weekly mix for accounts covering a fast-moving industry. Ever
 - **Innovation Showcase:** the video is the hook and the caption explains why it matters. No video available = pick a different innovation; never run this pillar as text.
 - **Leader Stories:** not news, not product demos; timeless lessons through real stories. Before drafting, search the account's own post history for the key phrases; skip any angle already covered.
 
-**Why video-heavy:** video content substantially outperforms text-only on X (see [the X algorithm notes](x-algorithm.md)), which is why the two video pillars anchor the mix. Quality over quantity: don't burn 20 minutes hunting a third clip when the other pillars are ready.
+**Why video-heavy:** video content substantially outperforms text-only on X (see `x-algorithm`), which is why the two video pillars anchor the mix. Quality over quantity: don't burn 20 minutes hunting a third clip when the other pillars are ready.
