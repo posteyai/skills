@@ -300,8 +300,19 @@ function pdfFacts(filePath) {
     const buf = fs.readFileSync(filePath);
     const edge = 8192;
     const ends = buf.toString('latin1', 0, Math.min(edge, buf.length)) + '\n' + buf.toString('latin1', Math.max(0, buf.length - edge));
-    const encrypted = /\/Encrypt\b/.test(ends);
-    const matches = buf.toString('latin1').match(/\/Type\s*\/Page(?![A-Za-z])/g);
+    // An indirect reference or inline dictionary, which is how the trailer or xref-stream
+    // dictionary names it; a bare word in a string or stream does not match.
+    const encrypted = /\/Encrypt\s*(?:\d+\s+\d+\s+R|<<)/.test(ends);
+    // Page objects counted once per object number, so an incremental update that redefines
+    // an object does not count it twice.
+    const text = buf.toString('latin1');
+    const pageObjects = new Set();
+    for (const m of text.matchAll(/(\d+)\s+\d+\s+obj\b/g)) {
+      const end = text.indexOf('endobj', m.index);
+      const body = text.slice(m.index, end === -1 ? m.index + 2000 : Math.min(end, m.index + 4000));
+      if (/\/Type\s*\/Page(?![A-Za-z])/.test(body)) pageObjects.add(m[1]);
+    }
+    const matches = pageObjects.size ? [...pageObjects] : null;
     return { encrypted, pages: matches ? matches.length : null };
   } catch {
     return { encrypted: false, pages: null };
@@ -310,12 +321,17 @@ function pdfFacts(filePath) {
 
 // Issues (strings) for a file of `category` against the server's limits for `mediaPlatform`.
 // Null or missing caps are ignored; limits === null (not fetched) yields no issues.
+// The server converts oversized images and GIFs for these platforms, so the platform cap
+// is an output cap, not an input limit.
+const CONVERTING_PLATFORMS = new Set(['twitter', 'bluesky']);
+
 function checkAgainstLimits(limits, mediaPlatform, category, size, pages) {
   const spec = limits && limits.platforms && limits.platforms[mediaPlatform] && limits.platforms[mediaPlatform][category];
   if (!spec) return [];
   const issues = [];
   const mb = (n) => (n / 1024 / 1024).toFixed(1);
-  if (spec.max_bytes && size > spec.max_bytes) {
+  const converted = CONVERTING_PLATFORMS.has(mediaPlatform) && (category === 'image' || category === 'gif');
+  if (spec.max_bytes && size > spec.max_bytes && !converted) {
     issues.push(`File too large: ${mb(size)} MB (limit ${mb(spec.max_bytes)} MB for ${mediaPlatform} ${category})`);
   }
   if (category === 'pdf' && spec.max_pages && pages && pages > spec.max_pages) {
@@ -353,7 +369,10 @@ async function pollUpload(apiBase, auth, uploadId) {
     wait = Math.min(wait * 1.5, base * 3);
     let body = null;
     try {
-      const res = await fetch(`${apiBase}/media/chunked/${uploadId}/status`, { headers: { [auth.header]: auth.value } });
+      const res = await fetch(`${apiBase}/media/chunked/${uploadId}/status`, {
+        headers: { [auth.header]: auth.value },
+        signal: AbortSignal.timeout(30000),
+      });
       if (res.ok) body = await res.json();
     } catch {
       body = null; // a missed poll is not a failed upload

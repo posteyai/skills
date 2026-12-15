@@ -64,6 +64,10 @@ function startServer(opts) {
     }
     if (req.url === '/media/chunked/up1/progress') return json(200, {});
     if (req.url === '/media/chunked/up1/complete') {
+      if (opts.completeFlaky > 0) {
+        opts.completeFlaky--;
+        return json(503, { detail: 'try again' });
+      }
       return opts.async ? json(202, { upload_id: 'up1', status: 'processing', filename: 'f' }) : json(200, { media_id: 'old', url: 'https://cdn/old' });
     }
     if (req.url === '/media/chunked/up1/status') {
@@ -131,9 +135,24 @@ test('pdfFacts reads /Encrypt and the page count; unknown when pages cannot be c
   }
 });
 
+test('pdfFacts: a bare /Encrypt word is not encryption; a redefined page object counts once', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pdf2-'));
+  try {
+    const plain = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Page >>\nendobj\n(the word /Encrypt in a string)\ntrailer\n<< /Root 1 0 R >>\n', 'latin1');
+    const updated = Buffer.concat([pdf({ pages: 2 }), Buffer.from('2 0 obj\n<< /Type /Page /Parent 99 0 R /Rotate 90 >>\nendobj\n', 'latin1')]);
+    fs.writeFileSync(path.join(dir, 'a.pdf'), plain);
+    fs.writeFileSync(path.join(dir, 'b.pdf'), updated);
+    assert.equal(pdfFacts(path.join(dir, 'a.pdf')).encrypted, false);
+    assert.equal(pdfFacts(path.join(dir, 'b.pdf')).pages, 2);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('checkAgainstLimits: size and page caps from the server win; null caps are ignored', () => {
   const l = LIMITS({ image: { max_bytes: 1000 }, pdf: { max_bytes: null, max_pages: 2 } });
-  assert.equal(checkAgainstLimits(l, 'twitter', 'image', 2000, null).length, 1);
+  assert.equal(checkAgainstLimits(l, 'twitter', 'image', 2000, null).length, 0, 'converted by the server');
+  assert.equal(checkAgainstLimits({ platforms: { linkedin: { image: { max_bytes: 1000 } } } }, 'linkedin', 'image', 2000, null).length, 1);
   assert.equal(checkAgainstLimits(l, 'twitter', 'image', 500, null).length, 0);
   assert.equal(checkAgainstLimits(l, 'twitter', 'pdf', 10, 3).length, 1);
   assert.equal(checkAgainstLimits(l, 'twitter', 'pdf', 10, null).length, 0);
@@ -177,11 +196,20 @@ test('a PDF over the server page cap is refused', async () => {
   });
 });
 
+const MP4 = (n) => Buffer.concat([Buffer.from('00000018667479706d703432', 'hex'), Buffer.alloc(n - 12)]);
+
 test('a server size cap smaller than the local table wins', async () => {
-  await withUpload('a.png', png(3000), { limits: LIMITS({ image: { max_bytes: 1000 } }) }, async ({ base, file, dir }) => {
+  await withUpload('a.mp4', MP4(3000), { limits: LIMITS({ video: { max_bytes: 1000 } }) }, async ({ base, file, dir }) => {
     const r = await run(base, file, dir);
     assert.equal(r.code, 1);
     assert.match(r.stdout, /too large|limit/i);
+  });
+});
+
+test('an image over the platform cap still uploads where the server converts it (X, Bluesky)', async () => {
+  await withUpload('a.png', png(3000), { limits: LIMITS({ image: { max_bytes: 1000 } }) }, async ({ base, file, dir }) => {
+    const r = await run(base, file, dir);
+    assert.equal(r.code, 0, r.stdout);
   });
 });
 
@@ -199,6 +227,14 @@ test('a 202 from complete is polled on /status until completed, then the result 
     assert.equal(r.code, 0, r.stdout);
     assert.equal(paths().filter((p) => p === 'GET /media/chunked/up1/status').length, 3);
     assert.equal(JSON.parse(r.stdout).url, 'https://cdn/m1');
+  });
+});
+
+test('a 5xx from complete is retried, then the upload finishes', async () => {
+  await withUpload('a.png', png(), { limits: LIMITS(), completeFlaky: 1 }, async ({ base, file, dir, paths }) => {
+    const r = await run(base, file, dir);
+    assert.equal(r.code, 0, r.stdout);
+    assert.equal(paths().filter((p) => p === 'POST /media/chunked/up1/complete').length, 2);
   });
 });
 

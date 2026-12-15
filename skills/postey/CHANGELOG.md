@@ -11,7 +11,7 @@ sends every file, of any size, straight to S3. Before it does, it reads the uplo
 API, compares the file's first bytes with its extension, and for a PDF reads the encryption flag
 and page count, then refuses a file the server would refuse. A server that answers 202 from
 `complete` is polled on `/status` until the file is ready, and the final media (with its `url`) is
-printed. If the limits cannot be fetched, the old local table is used; older servers that finish in
+printed. A timeout or server error from `complete` is retried, since that call is safe to repeat. If the limits cannot be fetched, the old local table is used; older servers that finish in
 one call work as before.
 
 ## 3.2.5

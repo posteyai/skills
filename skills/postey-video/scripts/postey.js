@@ -531,10 +531,24 @@ async function uploadFileChunked(filePath, platform, mimeType) {
   }
 
   // 3. Complete
-  const completeRes = await fetch(`${API_BASE}/media/chunked/${upload_id}/complete`, {
-    method: "POST",
-    headers: { [auth.header]: auth.value },
-  });
+  // complete is idempotent (a second call for a finished upload returns the same answer), so a
+  // timeout or 5xx is retried instead of failing an upload whose bytes are already stored.
+  let completeRes;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0) await new Promise((r) => setTimeout(r, 1000 * 2 ** (attempt - 1)));
+    try {
+      completeRes = await fetch(`${API_BASE}/media/chunked/${upload_id}/complete`, {
+        method: "POST",
+        headers: { [auth.header]: auth.value },
+        signal: AbortSignal.timeout(120000),
+      });
+    } catch (e) {
+      if (attempt === 2) error("Upload complete call failed", { upload_id, message: e.message });
+      continue;
+    }
+    if (completeRes.status < 500) break;
+    if (attempt === 2) break;
+  }
   if (!completeRes.ok) {
     const errData = await completeRes.json().catch(() => ({}));
     error(`HTTP ${completeRes.status}`, { response: errData });
