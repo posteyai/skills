@@ -67,7 +67,7 @@ function runUpload(baseUrl, file, home) {
 async function withFixture(opts, fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'direct-upload-'));
   const file = path.join(dir, 'big.mp4');
-  fs.writeFileSync(file, '');
+  fs.writeFileSync(file, Buffer.from('00000018667479706d703432', 'hex')); // an mp4 header: the CLI sniffs magic bytes
   fs.truncateSync(file, 50 * MB + 1); // sparse, just over the chunked threshold
   const srv = await startServer(opts);
   try {
@@ -82,7 +82,7 @@ test('large uploads go init/direct, S3 PUTs, progress, complete', async () => {
   await withFixture({ etag: true }, async ({ baseUrl, log, file, dir }) => {
     const r = await runUpload(baseUrl, file, dir);
     assert.equal(r.code, 0, r.stdout);
-    const seq = log.map((e) => `${e.method} ${e.path.split('?')[0]}`);
+    const seq = log.map((e) => `${e.method} ${e.path.split('?')[0]}`).filter((s) => s !== 'GET /media/limits');
     assert.equal(seq[0], 'POST /media/chunked/init/direct');
     assert.deepEqual(seq.filter((s) => s.startsWith('PUT ')).sort(), ['PUT /s3/part1', 'PUT /s3/part2']);
     assert.equal(seq.filter((s) => s === 'PATCH /media/chunked/up1/progress').length, 2);
@@ -94,8 +94,9 @@ test('large uploads go init/direct, S3 PUTs, progress, complete', async () => {
       assert.ok(put >= 0 && prog > put, `progress ${n} must follow PUT ${n}`);
       assert.equal(log[prog].json.etag, `etag-${n}`);
     }
-    assert.equal(log[0].json.doc_id, 0);
-    assert.ok(log[0].headers.authorization || log[0].headers['x-api-key'], 'init/direct is authenticated');
+    const init = log.find((e) => e.path === '/media/chunked/init/direct');
+    assert.equal(init.json.doc_id, 0);
+    assert.ok(init.headers.authorization || init.headers['x-api-key'], 'init/direct is authenticated');
     assert.equal(JSON.parse(r.stdout).media_id, 'done');
   });
 });

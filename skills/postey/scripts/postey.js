@@ -13,7 +13,9 @@ const readline = require("readline");
 const http = require("http");
 const { createHash, randomBytes } = require("crypto");
 const { spawn, spawnSync } = require("child_process");
-const { validateMedia, MIME_TYPES } = require("./mediaValidator");
+const {
+  validateMedia, MIME_TYPES, checkMagic, pdfFacts, checkAgainstLimits, fetchLimits, pollUpload,
+} = require("./mediaValidator");
 const { _VIDEO_CAPABLE_PLATFORMS, _VIDEO_CHAR_LIMITS, _which, _detectWhisper, _gcd, _vTruncate, _sanitizeFname, _findVideoFile, _vRun, _buildThumbnail } = require("./videoUtils");
 
 // Allow overriding API base for tests / self-hosted mocks.
@@ -429,22 +431,14 @@ async function apiRequest(method, endpoint, body = null, opts = {}) {
   return data;
 }
 
-async function apiUploadFile(endpoint, formData) {
-  const auth = await requireAuth();
-  const response = await fetch(`${API_BASE}${endpoint}`, {
-    method: "POST",
-    headers: { [auth.header]: auth.value },
-    body: formData,
-  });
-  const data = await _parseApiResponseJson(response);
-  if (!response.ok) {
-    error(`HTTP ${response.status}`, { response: data });
-  }
-  return data;
+// Category of an upload by MIME type, matching the keys of GET /media/limits.
+function detectCategoryForUpload(mimeType) {
+  if (mimeType === "image/gif") return "gif";
+  if (mimeType.startsWith("image/")) return "image";
+  if (mimeType.startsWith("video/")) return "video";
+  if (mimeType === "application/pdf") return "pdf";
+  return "unknown";
 }
-
-// Threshold above which media:upload switches to the chunked path (50 MB).
-const CHUNKED_UPLOAD_THRESHOLD = 50 * 1024 * 1024;
 
 async function uploadFileChunked(filePath, platform, mimeType) {
   const auth = await requireAuth();
@@ -545,7 +539,21 @@ async function uploadFileChunked(filePath, platform, mimeType) {
     const errData = await completeRes.json().catch(() => ({}));
     error(`HTTP ${completeRes.status}`, { response: errData });
   }
-  return await completeRes.json();
+  const done = await completeRes.json();
+  // 202: the media worker still has the file. Servers without async complete answer 200 with
+  // the finished media and are returned as they always were.
+  if (completeRes.status === 202 || String(done.status || "").toLowerCase() === "processing") {
+    process.stderr.write("[upload] processing\n");
+    const polled = await pollUpload(API_BASE, auth, upload_id);
+    if (polled.failed) {
+      error(`Upload ${polled.failed.status}${polled.failed.error_code ? `: ${polled.failed.error_code}` : ""}`, {
+        upload_id,
+        error_code: polled.failed.error_code,
+      });
+    }
+    return polled;
+  }
+  return done;
 }
 
 function buildFormData(filePath, mimeType, platform) {
@@ -703,7 +711,6 @@ function _handleInfo(argv) {
   }
   if (dur > 90)  hints.push(`Duration ${dur}s exceeds Instagram Reels 90s limit`);
   if (dur > 180) hints.push(`Duration ${dur}s exceeds TikTok 3-min standard limit`);
-  if (sizeBytes > CHUNKED_UPLOAD_THRESHOLD) hints.push("Over 50 MB — chunked upload will be used");
 
   output({ file: path.resolve(argv.file), duration_seconds: dur, file_size_bytes: sizeBytes, file_size_mb: Math.round(sizeBytes / 1024 / 1024 * 10) / 10, width: w, height: h, aspect_ratio: aspectRatio, video_codec: vs?.codec_name || null, audio_codec: as?.codec_name || null, fps: vs?.r_frame_rate || null, container: fmt.format_name || null, platform_hints: hints });
 }
@@ -1811,23 +1818,35 @@ async function cmdMediaUpload(args) {
   if (!filePath) error("--file is required");
   if (!fs.existsSync(filePath)) error(`File not found: ${filePath}`);
 
-  validateMedia(filePath, platform, error);
-
   const fileName = path.basename(filePath);
   const mimeType = MIME_TYPES[path.extname(fileName).toLowerCase()] || "application/octet-stream";
   const fileSize = fs.statSync(filePath).size;
+  const mediaPlatform = MEDIA_PLATFORM_NAME[platform] || platform.toLowerCase();
 
-  let data;
-  if (fileSize > CHUNKED_UPLOAD_THRESHOLD) {
-    data = await uploadFileChunked(filePath, platform, mimeType);
-  } else {
-    const mediaPlatform = MEDIA_PLATFORM_NAME[platform] || platform.toLowerCase();
-    const fileBuffer = fs.readFileSync(filePath);
-    const formData = new FormData();
-    formData.append("file", new Blob([fileBuffer], { type: mimeType }), fileName);
-    formData.append("platform", mediaPlatform);
-    data = await apiUploadFile("/media/unlinked", formData);
+  // Refuse early. Server limits (GET /media/limits) win over the local table, which is the
+  // fallback when they cannot be fetched. Magic bytes and PDF facts are read from the file.
+  const auth = await requireAuth();
+  const limits = await fetchLimits(API_BASE, auth);
+  const category = detectCategoryForUpload(mimeType);
+  const magic = checkMagic(filePath);
+  if (magic) error("Media validation failed", { platform, file: fileName, issues: [magic] });
+  let pages = null;
+  if (category === "pdf") {
+    const facts = pdfFacts(filePath);
+    if (facts.encrypted) {
+      error("Media validation failed", {
+        platform,
+        file: fileName,
+        issues: ["This PDF is password protected or encrypted. Remove the protection, then upload it again."],
+      });
+    }
+    pages = facts.pages;
   }
+  const limitIssues = checkAgainstLimits(limits, mediaPlatform, category, fileSize, pages);
+  if (limitIssues.length) error("Media validation failed", { platform, category, file: fileName, issues: limitIssues });
+  validateMedia(filePath, platform, error, { serverLimits: limits !== null });
+
+  const data = await uploadFileChunked(filePath, platform, mimeType);
 
   output(data);
 }

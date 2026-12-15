@@ -19,6 +19,7 @@ const MIME_TYPES = {
   '.png':  'image/png',
   '.gif':  'image/gif',
   '.webp': 'image/webp',
+  '.pdf':  'application/pdf',
 };
 
 // Per-platform media constraints (ported from MediaValidatorSingleton)
@@ -142,6 +143,7 @@ function detectMediaCategory(mimeType) {
   if (mimeType === 'image/gif') return 'gif';
   if (mimeType.startsWith('image/')) return 'image';
   if (mimeType.startsWith('video/')) return 'video';
+  if (mimeType === 'application/pdf') return 'pdf';
   return 'unknown';
 }
 
@@ -162,7 +164,7 @@ function getVideoInfo(filePath) {
   }
 }
 
-function validateMedia(filePath, platform, errorFn) {
+function validateMedia(filePath, platform, errorFn, { serverLimits = false } = {}) {
   const constraints = PLATFORM_MEDIA_CONSTRAINTS[platform];
   if (!constraints) return;
 
@@ -170,18 +172,20 @@ function validateMedia(filePath, platform, errorFn) {
   const ext = path.extname(filePath).toLowerCase();
   const mimeType = MIME_TYPES[ext] || 'application/octet-stream';
   const category = detectMediaCategory(mimeType);
+  if (category === 'pdf') return; // size, pages and encryption come from the server limits
   const limits = constraints[category] || constraints.video;
   if (!limits) return;
 
   const issues = [];
 
-  if (limits.maxSizeBytes && stat.size > limits.maxSizeBytes) {
+  // With server limits, size and format are the server's call; the table below is the fallback.
+  if (!serverLimits && limits.maxSizeBytes && stat.size > limits.maxSizeBytes) {
     const mb = (stat.size / 1024 / 1024).toFixed(1);
     const maxMb = (limits.maxSizeBytes / 1024 / 1024).toFixed(0);
     issues.push(`File too large: ${mb} MB (max ${maxMb} MB for ${platform} ${category})`);
   }
 
-  if (limits.allowedMimeTypes && !limits.allowedMimeTypes.includes(mimeType)) {
+  if (!serverLimits && limits.allowedMimeTypes && !limits.allowedMimeTypes.includes(mimeType)) {
     const allowed = limits.allowedMimeTypes.map(m => m.split('/')[1]).join(', ');
     issues.push(`Unsupported format ${ext} (${mimeType}) for ${platform} ${category}. Allowed: ${allowed}`);
   }
@@ -241,4 +245,128 @@ function validateMedia(filePath, platform, errorFn) {
   }
 }
 
-module.exports = { validateMedia, MIME_TYPES, PLATFORM_MEDIA_CONSTRAINTS };
+// ---------------------------------------------------------------------------
+// MD132: preflight from GET /v1/media/limits, magic bytes and a PDF read.
+// Every check here fails open: a file the CLI cannot read or classify is sent,
+// because the server stays the authority.
+// ---------------------------------------------------------------------------
+
+const KIND_LABEL = { jpeg: 'JPEG', png: 'PNG', gif: 'GIF', webp: 'WebP', mp4: 'MP4/MOV', pdf: 'PDF' };
+const EXT_KIND = {
+  '.jpg': 'jpeg', '.jpeg': 'jpeg', '.png': 'png', '.gif': 'gif', '.webp': 'webp',
+  '.mp4': 'mp4', '.m4v': 'mp4', '.mov': 'mp4', '.pdf': 'pdf',
+};
+
+function matchesKind(kind, head) {
+  const at = (off, s) => head.length >= off + s.length && head.toString('latin1', off, off + s.length) === s;
+  switch (kind) {
+    case 'jpeg': return head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
+    case 'png': return head.length >= 8 && head.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    case 'gif': return at(0, 'GIF87a') || at(0, 'GIF89a');
+    case 'webp': return at(0, 'RIFF') && at(8, 'WEBP');
+    case 'mp4': return at(4, 'ftyp');
+    case 'pdf': return at(0, '%PDF-');
+    default: return true;
+  }
+}
+
+// null when the first bytes agree with the extension (or the extension is not one we sniff).
+function checkMagic(filePath) {
+  const kind = EXT_KIND[path.extname(filePath).toLowerCase()];
+  if (!kind) return null;
+  let head = Buffer.alloc(16);
+  try {
+    const fd = fs.openSync(filePath, 'r');
+    try {
+      head = head.subarray(0, fs.readSync(fd, head, 0, 16, 0));
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    return null;
+  }
+  if (matchesKind(kind, head)) return null;
+  return `${path.basename(filePath)} does not look like a ${KIND_LABEL[kind]} file: its first bytes are something else. Check the file was not renamed or truncated.`;
+}
+
+const PDF_READ_CAP = 256 * 1024 * 1024;
+
+// { encrypted, pages } from a plain read of the file. pages is null when it cannot be counted
+// (page objects inside compressed object streams); callers must treat null as unknown.
+function pdfFacts(filePath) {
+  try {
+    const size = fs.statSync(filePath).size;
+    if (size > PDF_READ_CAP) return { encrypted: false, pages: null };
+    const buf = fs.readFileSync(filePath);
+    const edge = 8192;
+    const ends = buf.toString('latin1', 0, Math.min(edge, buf.length)) + '\n' + buf.toString('latin1', Math.max(0, buf.length - edge));
+    const encrypted = /\/Encrypt\b/.test(ends);
+    const matches = buf.toString('latin1').match(/\/Type\s*\/Page(?![A-Za-z])/g);
+    return { encrypted, pages: matches ? matches.length : null };
+  } catch {
+    return { encrypted: false, pages: null };
+  }
+}
+
+// Issues (strings) for a file of `category` against the server's limits for `mediaPlatform`.
+// Null or missing caps are ignored; limits === null (not fetched) yields no issues.
+function checkAgainstLimits(limits, mediaPlatform, category, size, pages) {
+  const spec = limits && limits.platforms && limits.platforms[mediaPlatform] && limits.platforms[mediaPlatform][category];
+  if (!spec) return [];
+  const issues = [];
+  const mb = (n) => (n / 1024 / 1024).toFixed(1);
+  if (spec.max_bytes && size > spec.max_bytes) {
+    issues.push(`File too large: ${mb(size)} MB (limit ${mb(spec.max_bytes)} MB for ${mediaPlatform} ${category})`);
+  }
+  if (category === 'pdf' && spec.max_pages && pages && pages > spec.max_pages) {
+    issues.push(`Too many pages: ${pages} (limit ${spec.max_pages} for ${mediaPlatform})`);
+  }
+  return issues;
+}
+
+// GET /media/limits; null on any failure (old server, network, bad body).
+async function fetchLimits(apiBase, auth) {
+  try {
+    const res = await fetch(`${apiBase}/media/limits`, {
+      headers: { [auth.header]: auth.value },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return null;
+    const body = await res.json();
+    return body && typeof body.platforms === 'object' ? body : null;
+  } catch {
+    return null;
+  }
+}
+
+const TERMINAL_FAILURES = new Set(['failed', 'cancelled', 'expired']);
+const POLL_TIMEOUT_MS = 15 * 60 * 1000;
+
+// After /complete answered 202 (media worker still running): poll /status until it is
+// completed (returns its `result`, which carries `url`) or failed (returns { failed }).
+async function pollUpload(apiBase, auth, uploadId) {
+  const base = Number(process.env.POSTEY_UPLOAD_POLL_MS) || 1000;
+  const deadline = Date.now() + POLL_TIMEOUT_MS;
+  let wait = base;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, wait));
+    wait = Math.min(wait * 1.5, base * 3);
+    let body = null;
+    try {
+      const res = await fetch(`${apiBase}/media/chunked/${uploadId}/status`, { headers: { [auth.header]: auth.value } });
+      if (res.ok) body = await res.json();
+    } catch {
+      body = null; // a missed poll is not a failed upload
+    }
+    if (!body) continue;
+    const status = String(body.status || '').toLowerCase();
+    if (status === 'completed') return { upload_id: uploadId, ...(body.result || {}) };
+    if (TERMINAL_FAILURES.has(status)) return { failed: { status, error_code: body.error_code || null } };
+  }
+  return { failed: { status: 'timeout', error_code: null } };
+}
+
+module.exports = {
+  validateMedia, MIME_TYPES, PLATFORM_MEDIA_CONSTRAINTS,
+  checkMagic, pdfFacts, checkAgainstLimits, fetchLimits, pollUpload,
+};

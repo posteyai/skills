@@ -4,6 +4,16 @@ All notable user-facing changes to the Postey skill and its CLI are documented h
 
 The format is based on Keep a Changelog.
 
+## 3.3.0
+
+**Uploads are checked before they start, and the CLI waits for processing.** `media:upload` now
+sends every file, of any size, straight to S3. Before it does, it reads the upload limits from the
+API, compares the file's first bytes with its extension, and for a PDF reads the encryption flag
+and page count, then refuses a file the server would refuse. A server that answers 202 from
+`complete` is polled on `/status` until the file is ready, and the final media (with its `url`) is
+printed. If the limits cannot be fetched, the old local table is used; older servers that finish in
+one call work as before.
+
 ## 3.2.5
 
 **Large uploads go straight to S3.** `media:upload` for files over 50 MB now sends each chunk
