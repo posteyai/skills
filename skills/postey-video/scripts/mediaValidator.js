@@ -251,10 +251,10 @@ function validateMedia(filePath, platform, errorFn, { serverLimits = false } = {
 // because the server stays the authority.
 // ---------------------------------------------------------------------------
 
-const KIND_LABEL = { jpeg: 'JPEG', png: 'PNG', gif: 'GIF', webp: 'WebP', mp4: 'MP4/MOV', pdf: 'PDF' };
+const KIND_LABEL = { jpeg: 'JPEG', png: 'PNG', gif: 'GIF', webp: 'WebP', mp4: 'MP4', mov: 'MOV', pdf: 'PDF' };
 const EXT_KIND = {
   '.jpg': 'jpeg', '.jpeg': 'jpeg', '.png': 'png', '.gif': 'gif', '.webp': 'webp',
-  '.mp4': 'mp4', '.m4v': 'mp4', '.mov': 'mp4', '.pdf': 'pdf',
+  '.mp4': 'mp4', '.m4v': 'mp4', '.mov': 'mov', '.pdf': 'pdf',
 };
 
 function matchesKind(kind, head) {
@@ -265,6 +265,8 @@ function matchesKind(kind, head) {
     case 'gif': return at(0, 'GIF87a') || at(0, 'GIF89a');
     case 'webp': return at(0, 'RIFF') && at(8, 'WEBP');
     case 'mp4': return at(4, 'ftyp');
+    // QuickTime may start with an atom other than ftyp.
+    case 'mov': return at(4, 'ftyp') || at(4, 'moov') || at(4, 'mdat') || at(4, 'wide') || at(4, 'free') || at(4, 'skip');
     case 'pdf': return at(0, '%PDF-');
     default: return true;
   }
@@ -299,10 +301,21 @@ function pdfFacts(filePath) {
     if (size > PDF_READ_CAP) return { encrypted: false, pages: null };
     const buf = fs.readFileSync(filePath);
     const edge = 8192;
-    const ends = buf.toString('latin1', 0, Math.min(edge, buf.length)) + '\n' + buf.toString('latin1', Math.max(0, buf.length - edge));
-    // An indirect reference or inline dictionary, which is how the trailer or xref-stream
-    // dictionary names it; a bare word in a string or stream does not match.
-    const encrypted = /\/Encrypt\s*(?:\d+\s+\d+\s+R|<<)/.test(ends);
+    const ends = buf.length <= 2 * edge
+      ? buf.toString('latin1')
+      : buf.toString('latin1', 0, edge) + '\n' + buf.toString('latin1', buf.length - edge);
+    // The reference the trailer or an xref-stream dictionary holds. A match counts only when
+    // `trailer` or `/XRef` sits next to it, so the same text inside page content does not.
+    let encrypted = false;
+    for (const m of ends.matchAll(/\/Encrypt\s*(?:\d+\s+\d+\s+R|<<)/g)) {
+      // The text since the last object boundary, and up to the next stream or object end.
+      const before = ends.slice(Math.max(0, m.index - 600), m.index).split(/endstream|endobj/).pop();
+      const after = ends.slice(m.index, m.index + 300).split(/stream|endobj/)[0];
+      if (/trailer|\/XRef/.test(before + after)) {
+        encrypted = true;
+        break;
+      }
+    }
     // Page objects counted once per object number, so an incremental update that redefines
     // an object does not count it twice.
     const text = buf.toString('latin1');
@@ -312,7 +325,10 @@ function pdfFacts(filePath) {
       const body = text.slice(m.index, end === -1 ? m.index + 2000 : Math.min(end, m.index + 4000));
       if (/\/Type\s*\/Page(?![A-Za-z])/.test(body)) pageObjects.add(m[1]);
     }
-    const matches = pageObjects.size ? [...pageObjects] : null;
+    // An incrementally updated file can keep page objects that are no longer in the page tree,
+    // so its count is unknown (a linearized file has two %%EOF by design).
+    const updated = (text.match(/%%EOF/g) || []).length > 1 && !/\/Linearized/.test(text.slice(0, 1024));
+    const matches = pageObjects.size && !updated ? [...pageObjects] : null;
     return { encrypted, pages: matches ? matches.length : null };
   } catch {
     return { encrypted: false, pages: null };

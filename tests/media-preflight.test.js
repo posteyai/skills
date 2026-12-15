@@ -116,6 +116,8 @@ test('checkMagic: png bytes under a .png name pass, text under a .png name fails
     assert.equal(checkMagic(path.join(dir, 'a.png')), null);
     assert.match(checkMagic(path.join(dir, 'b.png')), /does not look like a PNG/i);
     assert.equal(checkMagic(path.join(dir, 'c.xyz')), null, 'unknown types are not sniffed');
+    fs.writeFileSync(path.join(dir, 'd.mov'), Buffer.from('0000000c6d6f6f760000000000', 'hex'));
+    assert.equal(checkMagic(path.join(dir, 'd.mov')), null, 'QuickTime may start with moov');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -144,6 +146,12 @@ test('pdfFacts: a bare /Encrypt word is not encryption; a redefined page object 
     fs.writeFileSync(path.join(dir, 'b.pdf'), updated);
     assert.equal(pdfFacts(path.join(dir, 'a.pdf')).encrypted, false);
     assert.equal(pdfFacts(path.join(dir, 'b.pdf')).pages, 2);
+    const inStream = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Length 30 >>\nstream\n/Encrypt 7 0 R\nendstream\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n', 'latin1');
+    fs.writeFileSync(path.join(dir, 'c.pdf'), inStream);
+    assert.equal(pdfFacts(path.join(dir, 'c.pdf')).encrypted, false, 'text in a stream is not encryption');
+    const twice = Buffer.concat([pdf({ pages: 3 }), Buffer.from('%%EOF\n', 'latin1')]);
+    fs.writeFileSync(path.join(dir, 'd.pdf'), twice);
+    assert.equal(pdfFacts(path.join(dir, 'd.pdf')).pages, null, 'an incrementally updated file has an unknown count');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
