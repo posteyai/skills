@@ -11,6 +11,35 @@ Threads, Bluesky, Facebook and Pinterest from Claude, through Postey's hosted MC
 - Teams for agencies and brands, with roles and permissions
 - Nothing publishes or schedules until you approve the exact copy
 
+## What the server's tools can do
+
+The Postey server has 60 tools. Most of them read your accounts, or write drafts and Store
+changes that stay unpublished. These ones act in public, send messages, delete things or
+touch money and access:
+
+- **Publish:** publish a post now (publish_draft), schedule or reschedule it
+  (schedule_post, update_schedule), and make your Store page live (publish_store).
+- **Send:** reply in public to a comment on your post (reply_comment); turn on a comment
+  automation that sends a DM and a public reply to people who comment on an Instagram or
+  X post (comment_automation); email buyers their receipt and download link again
+  (resend_download_links).
+- **Delete or overwrite:** delete a draft to the trash, where it stays recoverable for 30
+  days, or permanently (delete_draft); delete a Store item for good (delete_store_item);
+  delete a tag (delete_tag); delete Store page sections (update_store_sections); throw away
+  unpublished Store changes (discard_store_draft); unschedule a post (unschedule_post);
+  overwrite a post's text (update_post, convert_post_content).
+- **Money:** no tool pays, charges, refunds or withdraws money, and none takes card or bank
+  details. Store tools set prices and put paid items on sale, and buyers pay on your Store
+  page. Payout setup and withdrawals open in your browser (open_store_payments). Earnings
+  and payouts are read-only; orders can only be archived or restored from view
+  (archive_store_orders), which leaves money and downloads as they are.
+- **Access:** connect or reconnect a social account through a link you open in your browser,
+  and Claude never sees the credential (connect_account). No tool adds or removes team
+  members or changes anyone's role.
+
+Posts stay drafts until you say publish. Four tools, publish_draft, schedule_post,
+delete_draft and reply_comment, are flagged so Claude asks you before every call.
+
 ## Example prompts
 
 - Write a launch post for X, LinkedIn and Instagram, one caption each, and schedule it for 9am.
