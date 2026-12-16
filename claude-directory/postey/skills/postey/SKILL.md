@@ -1,6 +1,6 @@
 ---
 name: postey
-version: 1.0.4
+version: 1.1.0
 description: >
   Run social media with Postey across X, LinkedIn, Instagram, TikTok, YouTube, Threads,
   Bluesky, Facebook and Pinterest, through Postey's hosted MCP server: one caption per
@@ -88,7 +88,29 @@ Threads: put `---` on its own line to split a post into a thread.
 3. `update_post(post_id, ...)` with only the fields you change. Omitted media and settings are
    kept. Pass `media_urls=[]` to remove media.
 
-YouTube and Pinterest need their title field on every call; the server names it if missing.
+YouTube and Pinterest need their title field for content updates; the server names it if missing.
+
+## Draft TTL
+
+Offer a TTL; never set one the user did not ask for. When asked for many variants, offer it
+before creating the batch, once per session. If there are already many open drafts, suggest
+it for the ones they do not need. Apply it only to drafts the user names or a batch the user
+asked for, including app-made drafts. There is no standing default.
+
+- MCP `create_post`: optional `expires_in`, such as `"72h"` or `"7d"`, from 1 hour to 30 days.
+- MCP `update_post`: `expires_in` sets or replaces the TTL; `keep: true` clears it. These calls
+  need only `post_id` and the TTL choice, with no platform or content. Only live DRAFT posts
+  can carry a TTL; omitting both leaves the TTL unchanged. MCP content edits do not clear it.
+- Results return `auto_trash_at` in UTC. Always tell the user the date from that result and
+  that editing in the app keeps the draft. Scheduling, publishing and restoring clear the TTL.
+
+Expiry moves the draft to Trash, where it can be restored for the account's plan window:
+Free 3 days, Creator 7 days, Team (Brand) 14 days, Agency 30 days. Tell the user their window.
+Trash counts toward storage; always say storage comes back only when Trash is emptied or purged.
+
+For example: "These drafts move to Trash on <date, time UTC>. Editing in the app keeps a draft.
+Your Creator plan keeps it in Trash for 7 days. Storage comes back only when Trash is emptied
+or purged."
 
 ## Repurposing
 

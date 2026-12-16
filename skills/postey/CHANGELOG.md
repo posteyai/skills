@@ -4,6 +4,15 @@ All notable user-facing changes to the Postey skill and its CLI are documented h
 
 The format is based on Keep a Changelog.
 
+## 3.3.0 (postey-ops 1.1.0, Claude directory 1.1.0)
+
+**Draft TTL guidance.** Agents offer a TTL before creating many variants, once per session,
+and suggest it for unwanted open drafts. They set it only when asked, through MCP `expires_in`,
+or clear it with `keep: true`. They report the returned date, explain that app edits keep the
+draft, and state the plan's Trash window (Free 3 days, Creator 7, Team 14, Agency 30).
+Trash counts toward storage until emptied or purged. Scheduling, publishing and restoring
+clear the TTL. The ops pack and Claude directory carry the same guidance.
+
 ## 3.2.4
 
 **Authentication guidance matches browser-session requirements.** API-key and agent-token

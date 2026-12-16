@@ -1,6 +1,6 @@
 ---
 name: postey-ops
-version: 1.0.2
+version: 1.1.0
 description: >
   Know whether the things you scheduled actually went out, find the ones that
   failed, and fix them. Publishing is asynchronous — created is not published,
@@ -113,6 +113,17 @@ post is worse than a late one, and the failure may have partially succeeded.
 Read `postey://accounts/{account_id}/trash` before recreating anything. A post the user deleted by
 mistake is still there, and restoring it keeps its id, its per-platform copy and its comment
 history — recreating loses all three.
+
+`deleted_by = system:ttl` means the draft's TTL moved it to Trash; the app calls it
+"Auto-removed". Trash keeps it for the account's plan window: Free 3 days, Creator 7 days,
+Team (Brand) 14 days, Agency 30 days. Read the Trash result for its actual time left;
+posts trashed before the rollout keep their old 30-day window. Trash counts toward storage;
+storage comes back only when Trash is emptied or purged. Restoring clears the TTL.
+
+When many open drafts have piled up, suggest a TTL for the ones the user does not need.
+Never set one the user did not ask for; limit it to drafts they name. For a requested TTL,
+tell them the returned `auto_trash_at` date in UTC, that editing in the app keeps the draft,
+their Trash window, and when storage comes back.
 
 `restore_post` takes one id; `restore_posts` takes several. Both return the post to DRAFT, never to
 its previous SCHEDULED or PUBLISHED state, so a restored post still needs the user's explicit yes
