@@ -23,8 +23,11 @@ touch money and access:
   automation that sends a DM and a public reply to people who comment on an Instagram or
   X post (comment_automation); email buyers their receipt and download link again
   (resend_download_links).
-- **Delete or overwrite:** delete a draft to the trash, where it stays recoverable for 30
-  days, or permanently (delete_draft); delete a Store item for good (delete_store_item);
+- **Delete or overwrite:** delete a draft to Trash or permanently (delete_draft); set a
+  user-requested draft TTL (create_post, update_post) to move it to Trash later. Trash keeps
+  posts for Free 3 days, Creator 7, Team (Brand) 14, Agency 30; older, pre-rollout Trash keeps
+  its 30-day window. Trash counts toward storage until emptied or purged.
+  Delete a Store item for good (delete_store_item);
   delete a tag (delete_tag); delete Store page sections (update_store_sections); throw away
   unpublished Store changes (discard_store_draft); unschedule a post (unschedule_post);
   overwrite a post's text (update_post, convert_post_content).
