@@ -79,17 +79,27 @@ test('every relative link in the skill resolves inside the plugin', () => {
 	}
 });
 
-// The directory's words check reads these as web addresses or install steps and
-// refuses the version for human review. Validate in the submission form does not
-// run it; versions 1.0.0-1.0.2 and 1.0.4-1.1.0 were each refused for one of them.
-test('plugin text avoids words the directory reads as addresses', () => {
+// The directory won't auto-accept a text change in a plugin whose text has code
+// blocks, install or shell commands, package managers, settings or credential file
+// names, variables, web addresses, hook names, agent file names, CLI options,
+// character codes or odd links. It matches words, so harmless text trips it too.
+// v1.0.0-1.0.2, v1.0.4-1.1.0 and v1.1.2 were each refused for one of these.
+test('plugin text has nothing the directory treats as a command or address', () => {
 	const refused = [
-		[/download/i, 'the word "download", even inside a tool name'],
-		[/[a-z][a-z0-9+.-]*:\/\//i, 'a scheme:// address'],
-		[/\bwww\./i, 'a www. address'],
-		[/\b[\w-]+\.md\b/i, 'a .md file name'],
+		[/^\s*(```|~~~)/m, 'a code block'],
+		[/^( {4}|\t)\S/m, 'an indented code block'],
+		[/install|download/i, 'an install or download step'],
+		[/\b(npm|npx|pnpm|yarn|pip|brew|apt|curl|wget|uvx?)\b/i, 'a package manager or shell command'],
+		[/\$[A-Za-z_{(]/, 'a variable'],
+		[/https?:|www\.|:\/\/|\b[\w-]+\.(com|ai|io|tech|net|org|dev|app|md)\b/i, 'a web address or .md name'],
+		[/\.(json|env|ya?ml|toml|netrc|npmrc)\b|credential/i, 'a settings or credential file'],
+		[/\b(CLAUDE|AGENTS|GEMINI)\.md\b/, 'an agent file name'],
+		[/\b(SessionStart|PreToolUse|PostToolUse|UserPromptSubmit|SubagentStop|Stop|Notification)\b/, 'a hook name'],
+		[/(^|\s)--[a-zA-Z]/m, 'a CLI option'],
+		[/&#|&[a-z]+;/, 'a character code'],
+		[/\b(window|document|location)\.[a-z]/, 'code that looks like an address'],
+		[/\]\([^)]*\s[^)]*\)|\]\(</, 'a link that is not plain [text](target)'],
 		[/[\w.+-]+@[\w-]+\.[a-z]{2,}/i, 'an email address'],
-		[/\.mcp\.json/i, 'a settings file name'],
 	];
 	for (const file of walk(PLUGIN).filter((p) => p.endsWith('.md'))) {
 		const text = fs.readFileSync(file, 'utf8');

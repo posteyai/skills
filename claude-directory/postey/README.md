@@ -37,7 +37,7 @@ touch money and access:
   and payouts are read-only; orders can only be archived or restored from view
   (archive_store_orders), which leaves money and buyers' files as they are.
 - **Access:** connect or reconnect a social account through a link you open in your browser,
-  and Claude never sees the credential (connect_account). No tool adds or removes team
+  and Claude never sees your login (connect_account). No tool adds or removes team
   members or changes anyone's role.
 
 Posts stay drafts until you say publish. Four tools, publish_draft, schedule_post,
