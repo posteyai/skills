@@ -665,8 +665,10 @@ test('a linked CLI authenticates as a bearer, never as X-API-Key', async () => {
     const clip = path.join(sandbox.cwd, 'clip.mp4');
     writeFileSync(clip, Buffer.from('00000018667479706d703432', 'hex'));
 
-    // Under the 50 MB chunked threshold, so this is the single-shot path.
-    mock.expect('POST', '/media/unlinked', {
+    // The CLI reads the upload limits first; an old server may answer 404 and the upload goes on.
+    mock.expect('GET', '/media/limits', { status: 404 });
+    // Every size goes through the direct-to-S3 init (MD132).
+    mock.expect('POST', '/media/chunked/init/direct', {
       status: 500,
       json: { detail: 'stop here — the header is what this test is for' },
     });
@@ -681,10 +683,10 @@ test('a linked CLI authenticates as a bearer, never as X-API-Key', async () => {
     // expectation is consumed either way — so a header assertion written there
     // passes whatever the CLI sent. This was verified by sending the token in
     // X-API-Key on purpose: the hook version stayed green.
-    assert.equal(mock.requests.length, 1, 'the CLI never made the request');
-    const sent = mock.requests[0].headers;
-    assert.equal(sent.authorization, 'Bearer pat_linked_token');
-    assert.equal(sent['x-api-key'], undefined);
+    const init = mock.requests.find((r) => r.path === '/media/chunked/init/direct');
+    assert.ok(init, 'the CLI never made the request');
+    assert.equal(init.headers.authorization, 'Bearer pat_linked_token');
+    assert.equal(init.headers['x-api-key'], undefined);
   } finally {
     await mock.close();
     await sandbox.cleanup();

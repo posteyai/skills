@@ -1,6 +1,6 @@
 ---
 name: postey
-version: 3.3.0
+version: 3.4.0
 # No `platforms:` list. The platform set lives on the server and is mirrored into
 # capability-snapshot.json by scripts/refresh-capability-snapshot.js. A copy here
 # would be a fourth hand-maintained list agreeing with the other three and with
@@ -225,7 +225,7 @@ paths: <https://raw.githubusercontent.com/posteyai/skills/main/setup.md>. The ke
 ### Anti-Patterns
 
 - **Never** call `get_accounts` when your client can read MCP resources — read `postey://accounts` instead. Resource-blind clients (many hosted connectors) may use the tool.
-- **Never** call `upload_media` for a local file — it accepts URLs only.
+- **Never** call `upload_media` for a local file unless this skill's CLI is installed and the session uses API-key auth (`source_type='local_path'`); otherwise use `file_manager()`.
 - **Never** skip `validate_post_content` / `review_post` in any MCP-capable session.
 - **Never** use CLI `drafts:create` / `drafts:publish` / `drafts:schedule` — these commands are removed; use MCP tools. The same holds in CI/CD, Cursor, Windsurf and SDK agents: without an MCP server there is no write path, not a CLI one.
 - **Never** call REST endpoints directly (e.g. `GET /accounts`) — always use MCP resources or tools.

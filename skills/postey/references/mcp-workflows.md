@@ -129,7 +129,7 @@ promise the user an upload.
 | `upload_media(source_type='base64')` | no | Inline bytes, small files only — the cap is on the tool's own description |
 | `file_manager()` then `list_files()` | no | A file on the user's machine, any client. Drag-and-drop; the bytes go straight to the CDN and never enter your context |
 | `upload_media(source_type='local_path')` | **yes** | A local path read directly. Also needs API-key auth, so it is unavailable to OAuth clients and on the hosted server |
-| `media:upload` above 50 MB | **yes** | The CLI switches to the chunked path on its own — init, parallel chunks with retry, complete. There is no MCP equivalent |
+| `media:upload` | **yes** | Any size goes straight to S3 in parts with retry. The CLI first checks the file against the server's limits, its first bytes and, for a PDF, encryption and page count, and waits for the server to finish processing. There is no MCP equivalent |
 | `video transcribe` on a local file | **yes** | Runs ffmpeg on the user's machine |
 
 **Without the skill, `file_manager` is the answer for a local file** — not an apology. It reaches
