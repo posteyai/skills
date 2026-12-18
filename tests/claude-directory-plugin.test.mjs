@@ -78,3 +78,45 @@ test('every relative link in the skill resolves inside the plugin', () => {
 		}
 	}
 });
+
+// The directory won't auto-accept a text change in a plugin whose text has code
+// blocks, install or shell commands, package managers, settings or credential file
+// names, variables, web addresses, hook names, agent file names, CLI options,
+// character codes or odd links. It matches words, so harmless text trips it too.
+// v1.0.0-1.0.2, v1.0.4-1.1.0 and v1.1.2 were each refused for one of these.
+test('plugin text has nothing the directory treats as a command or address', () => {
+	const refused = [
+		[/^\s*(```|~~~)/m, 'a code block'],
+		[/^( {4}|\t)\S/m, 'an indented code block'],
+		[/install|download/i, 'an install or download step'],
+		[/\b(npm|npx|pnpm|yarn|pip|brew|apt|curl|wget|uvx?)\b/i, 'a package manager or shell command'],
+		[/\$[A-Za-z_{(]/, 'a variable'],
+		[/https?:|www\.|:\/\/|\b[\w-]+\.(com|ai|io|tech|net|org|dev|app|md)\b/i, 'a web address or .md name'],
+		[/\.(json|env|ya?ml|toml|netrc|npmrc)\b|credential/i, 'a settings or credential file'],
+		[/\b(CLAUDE|AGENTS|GEMINI)\.md\b/, 'an agent file name'],
+		[/\b(SessionStart|PreToolUse|PostToolUse|UserPromptSubmit|SubagentStop|Stop|Notification)\b/, 'a hook name'],
+		[/(^|\s)--[a-zA-Z]/m, 'a CLI option'],
+		[/&#|&[a-z]+;/, 'a character code'],
+		[/\b(window|document|location)\.[a-z]/, 'code that looks like an address'],
+		[/\]\([^)]*\s[^)]*\)|\]\(</, 'a link that is not plain [text](target)'],
+		[/[\w.+-]+@[\w-]+\.[a-z]{2,}/i, 'an email address'],
+	];
+	for (const file of walk(PLUGIN).filter((p) => p.endsWith('.md'))) {
+		const text = fs.readFileSync(file, 'utf8');
+		for (const [re, what] of refused) assert.ok(!re.test(text), `${rel(file)}: ${what}`);
+	}
+});
+
+// An update may not move or change any image the live version ships: the directory
+// refused v1.1.1 for moving the icon. This is the icon live since v1.0.3.
+const LIVE_ICON_SHA256 = 'cd64044b27a8768a11dc44bbe4cd4eb71d97793c29862b6205f4f55788b47aca';
+
+test('the icon stays exactly as the live version ships it', async () => {
+	const { createHash } = await import('node:crypto');
+	const icon = json('.claude-plugin/plugin.json').icon;
+	assert.equal(icon, './assets/icon.png');
+	const sha = createHash('sha256').update(fs.readFileSync(path.join(PLUGIN, icon))).digest('hex');
+	assert.equal(sha, LIVE_ICON_SHA256);
+	const images = walk(PLUGIN).filter((p) => /\.(png|jpe?g|gif|svg|webp|ico|woff2?|ttf|otf)$/i.test(p));
+	assert.deepEqual(images.map(rel), ['assets/icon.png']);
+});

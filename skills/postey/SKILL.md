@@ -1,6 +1,6 @@
 ---
 name: postey
-version: 3.3.0
+version: 3.4.0
 # No `platforms:` list. The platform set lives on the server and is mirrored into
 # capability-snapshot.json by scripts/refresh-capability-snapshot.js. A copy here
 # would be a fourth hand-maintained list agreeing with the other three and with
@@ -324,6 +324,8 @@ field name; a missing key means that platform is not connected, not that the han
 | User provides a video but no caption | Run `video transcribe` first → refine `suggested_captions` → `video post --text` or `create_post` |
 
 ## Workflow
+
+Offer [Draft TTL](references/mcp-workflows.md#draft-ttl) before batches, once per session; set it only when the user asks.
 
 1. **Check config**: `${CLAUDE_SKILL_DIR}/scripts/postey.js config:show`
 2. **Find account**: MCP resource `postey://accounts`
