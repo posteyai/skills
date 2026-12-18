@@ -97,6 +97,16 @@ test('plugin text avoids words the directory reads as addresses', () => {
 	}
 });
 
-test('the icon sits where the directory looks for it', () => {
-	assert.equal(json('.claude-plugin/plugin.json').icon, './.claude-plugin/icon.png');
+// An update may not move or change any image the live version ships: the directory
+// refused v1.1.1 for moving the icon. This is the icon live since v1.0.3.
+const LIVE_ICON_SHA256 = 'cd64044b27a8768a11dc44bbe4cd4eb71d97793c29862b6205f4f55788b47aca';
+
+test('the icon stays exactly as the live version ships it', async () => {
+	const { createHash } = await import('node:crypto');
+	const icon = json('.claude-plugin/plugin.json').icon;
+	assert.equal(icon, './assets/icon.png');
+	const sha = createHash('sha256').update(fs.readFileSync(path.join(PLUGIN, icon))).digest('hex');
+	assert.equal(sha, LIVE_ICON_SHA256);
+	const images = walk(PLUGIN).filter((p) => /\.(png|jpe?g|gif|svg|webp|ico|woff2?|ttf|otf)$/i.test(p));
+	assert.deepEqual(images.map(rel), ['assets/icon.png']);
 });
