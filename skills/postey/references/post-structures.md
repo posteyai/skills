@@ -148,7 +148,7 @@ understated verdict.
 ## 13. The Ship Note
 
 **WHEN** you shipped something.
-**SHAPE** What it does now. Who benefits. Stop.
+**SHAPE** What it does now. Who benefits. End there.
 **LENGTH** Under 25 words. No thread, no "excited to announce", no rocket emoji.
 **FAILURE MODE** Turning it into a launch announcement. The restraint is the signal.
 

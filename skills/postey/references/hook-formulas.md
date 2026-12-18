@@ -8,11 +8,9 @@ Part of the `postey` skill. Loaded on demand; see "Content Flows" in the main sk
 
 For conversion-oriented posts:
 
-```
-Line 1: The pain or fact, under 10 words, with a specific number
-Line 2: The reward, what the reader GETS (a large value gap)
-Line 3: The action, one clear CTA
-```
+- **Line 1:** the pain or fact, under 10 words, with a specific number
+- **Line 2:** the reward, what the reader GETS (a large value gap)
+- **Line 3:** the action, one clear CTA
 
 Rules:
 - Line 1 is a pain or fact, never a feature. "Agencies charge $3,000/month" beats "Our tool schedules posts."
