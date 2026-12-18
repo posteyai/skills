@@ -12,6 +12,18 @@ Write one idea and Claude reshapes it for each network against that network's re
 
 Optional packs that build on this plugin: `postey-video`, `postey-ideas`, `postey-ops`, `postey-analytics`, `postey-voice`, `postey-teams` and `postey-engagement`.
 
+## What the server's tools can do
+
+The hosted server has about 60 tools (the exact list depends on the client). Most read your accounts or write drafts and unpublished Store changes. These ones act in public, send messages, delete things or touch money and access:
+
+- **Publish:** publish a post now (`publish_draft`), schedule or reschedule it (`schedule_post`, `update_schedule`), and make your Store page live (`publish_store`).
+- **Send:** reply in public to a comment on your post (`reply_comment`); turn on a comment automation that sends a DM and a public reply to people who comment on an Instagram or X post (`comment_automation`); email buyers their receipt and download link again (`resend_download_links`).
+- **Delete or overwrite:** delete a draft to the trash (recoverable for 30 days) or permanently (`delete_draft`); delete a Store item for good (`delete_store_item`); delete a tag (`delete_tag`); delete Store page sections (`update_store_sections`); discard unpublished Store changes (`discard_store_draft`); unschedule a post (`unschedule_post`); overwrite a post's text (`update_post`, `convert_post_content`).
+- **Money:** no tool pays, charges, refunds or withdraws money, and none takes card or bank details. Store tools set prices and put paid items on sale; buyers pay on your Store page. Payout setup and withdrawals open in your browser (`open_store_payments`). Earnings and payouts are read-only; orders can only be archived or restored from view (`archive_store_orders`).
+- **Access:** connect or reconnect a social account through a link you open in your browser; Claude never sees the credential (`connect_account`). No tool adds or removes team members or changes roles. In Claude Code, `link_cli` pairs the optional CLI with the access this connection already has.
+
+`publish_draft`, `schedule_post`, `delete_draft` and `reply_comment` are flagged so Claude asks you before every call.
+
 ## Requirements
 
 - A Postey account (https://app.postey.ai) with at least one social account connected.

@@ -1,10 +1,10 @@
 # Per-Platform Caption Archetypes
 
-Part of the `postey` skill. Loaded on demand; see SKILL.md "Content Flows".
+Part of the `postey` skill. Loaded on demand; see "Content Flows" in the main skill file.
 
 Style authority for captions: where another file disagrees on style (hashtag counts, CTA
 style, thread length), this file wins. Hard limits (character caps, media specs) come from
-the `postey://platform-limits` MCP resource; the numbers here are working targets.
+the `platform-limits` MCP resource; the numbers here are working targets.
 
 
 ### X (Twitter)
@@ -16,7 +16,7 @@ the `postey://platform-limits` MCP resource; the numbers here are working target
 - **Hashtags:** none. **Emojis:** none in organic posts.
 - **Length:** know the account's tier. Standard accounts cap at 280 characters; Premium accounts allow long-form (up to 25K). Don't pad; cut anything that doesn't earn its place.
 - **Video-forward variant:** when the video is the content, write 3 punchy lines max (scene-setting, one hard stat, short close). No CTA, no hashtags.
-- **External links:** never in the main post (see x-algorithm.md). Put the link in the first reply.
+- **External links:** never in the main post (see `x-algorithm`). Put the link in the first reply.
 - **Quote posts:** append the original post URL at the end of the text so it renders as an embed.
 
 ### LinkedIn
@@ -70,7 +70,7 @@ the `postey://platform-limits` MCP resource; the numbers here are working target
 - **Title:** required, **100 max**, plain text, **no hashtags**. The single highest-leverage field.
 - **Description:** **500 max**; hashtags and @mentions count toward it. The title and the description's first line are what show in-feed.
 - **Structure:** keyword-led title → description that expands the promise and names the outcome → CTA to the linked page.
-- **Also set:** `pinterest_link` (destination URL — a Pin without one wastes the click), `pinterest_board_id` (omit for the default board), `pinterest_alt_text`. **Media:** one image or video, or up to 5 images for a carousel Pin.
+- **Also set:** `pinterest_link` (destination URL — a Pin without one wastes the click), `pinterest_board_id` (board ID or exact board name; required when the account has no default board — Postey lists the boards if the name doesn't match), `pinterest_alt_text`. **Media:** one image or video, or up to 5 images for a carousel Pin.
 
 ### CTA mapping across platforms
 

@@ -4,12 +4,21 @@ All notable user-facing changes to the Postey skill and its CLI are documented h
 
 The format is based on Keep a Changelog.
 
-## 3.2.5
+## 3.3.1 (postey-video 1.0.5)
 
 **Large uploads go straight to S3.** `media:upload` for files over 50 MB now sends each chunk
 directly to S3 with a presigned URL and reports its ETag to the API, instead of streaming 16 MB
 chunks through the backend. Command usage and output are unchanged. Needs a backend that accepts
 `/media/chunked/init/direct` with `doc_id=0`.
+
+## 3.3.0 (postey-ops 1.1.0, Claude directory 1.1.0)
+
+**Draft TTL guidance.** Agents offer a TTL before creating many variants, once per session,
+and suggest it for unwanted open drafts. They set it only when asked, through MCP `expires_in`,
+or clear it with `keep: true`. They report the returned date, explain that app edits keep the
+draft, and state the plan's Trash window (Free 3 days, Creator 7, Team 14, Agency 30).
+Trash counts toward storage until emptied or purged. Scheduling, publishing and restoring
+clear the TTL. The ops pack and Claude directory carry the same guidance.
 
 ## 3.2.4
 
