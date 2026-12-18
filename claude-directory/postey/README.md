@@ -21,8 +21,8 @@ touch money and access:
   (schedule_post, update_schedule), and make your Store page live (publish_store).
 - **Send:** reply in public to a comment on your post (reply_comment); turn on a comment
   automation that sends a DM and a public reply to people who comment on an Instagram or
-  X post (comment_automation); email buyers their receipt and download link again
-  (resend_download_links).
+  X post (comment_automation); email a buyer their order receipt and files again (one
+  Store tool, for a buyer who lost the first email).
 - **Delete or overwrite:** delete a draft to Trash or permanently (delete_draft); set a
   user-requested draft TTL (create_post, update_post) to move it to Trash later. Trash keeps
   posts for Free 3 days, Creator 7, Team (Brand) 14, Agency 30; older, pre-rollout Trash keeps
@@ -35,7 +35,7 @@ touch money and access:
   details. Store tools set prices and put paid items on sale, and buyers pay on your Store
   page. Payout setup and withdrawals open in your browser (open_store_payments). Earnings
   and payouts are read-only; orders can only be archived or restored from view
-  (archive_store_orders), which leaves money and downloads as they are.
+  (archive_store_orders), which leaves money and buyers' files as they are.
 - **Access:** connect or reconnect a social account through a link you open in your browser,
   and Claude never sees the credential (connect_account). No tool adds or removes team
   members or changes anyone's role.

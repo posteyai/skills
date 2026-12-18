@@ -78,3 +78,25 @@ test('every relative link in the skill resolves inside the plugin', () => {
 		}
 	}
 });
+
+// The directory's words check reads these as web addresses or install steps and
+// refuses the version for human review. Validate in the submission form does not
+// run it; versions 1.0.0-1.0.2 and 1.0.4-1.1.0 were each refused for one of them.
+test('plugin text avoids words the directory reads as addresses', () => {
+	const refused = [
+		[/download/i, 'the word "download", even inside a tool name'],
+		[/[a-z][a-z0-9+.-]*:\/\//i, 'a scheme:// address'],
+		[/\bwww\./i, 'a www. address'],
+		[/\b[\w-]+\.md\b/i, 'a .md file name'],
+		[/[\w.+-]+@[\w-]+\.[a-z]{2,}/i, 'an email address'],
+		[/\.mcp\.json/i, 'a settings file name'],
+	];
+	for (const file of walk(PLUGIN).filter((p) => p.endsWith('.md'))) {
+		const text = fs.readFileSync(file, 'utf8');
+		for (const [re, what] of refused) assert.ok(!re.test(text), `${rel(file)}: ${what}`);
+	}
+});
+
+test('the icon sits where the directory looks for it', () => {
+	assert.equal(json('.claude-plugin/plugin.json').icon, './.claude-plugin/icon.png');
+});
