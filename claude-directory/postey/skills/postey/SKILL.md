@@ -1,6 +1,6 @@
 ---
 name: postey
-version: 1.1.1
+version: 1.1.2
 description: >
   Run social media with Postey across X, LinkedIn, Instagram, TikTok, YouTube, Threads,
   Bluesky, Facebook and Pinterest, through Postey's hosted MCP server: one caption per
