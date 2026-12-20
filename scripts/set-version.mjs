@@ -107,6 +107,12 @@ function edits(skill, version, root) {
 			what: '.grok-plugin/plugin.json',
 			skip: skill !== 'postey',
 			apply: (s) => replaceOne(s, /("version":\s*")([^"]+)(")/, `$1${version}$3`)
+		},
+		{
+			file: path.join(root, 'gemini-extension.json'),
+			what: 'gemini-extension.json',
+			skip: skill !== 'postey',
+			apply: (s) => replaceOne(s, /("version":\s*")([^"]+)(")/, `$1${version}$3`)
 		}
 	];
 }
