@@ -119,7 +119,7 @@ for (const { name: skill, dir: skillDir } of skills) {
         ]
       : []),
     ...(isHub
-      ? ['.codex-plugin/plugin.json', '.cursor-plugin/plugin.json', '.grok-plugin/plugin.json', 'gemini-extension.json'].map((m) => [
+      ? ['.codex-plugin/plugin.json', '.cursor-plugin/plugin.json', '.grok-plugin/plugin.json', 'gemini-extension.json', 'plugin.json'].map((m) => [
           m,
           parsePluginJsonVersion(path.join(ROOT, m)),
         ])
