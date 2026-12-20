@@ -113,6 +113,12 @@ function edits(skill, version, root) {
 			what: 'gemini-extension.json',
 			skip: skill !== 'postey',
 			apply: (s) => replaceOne(s, /("version":\s*")([^"]+)(")/, `$1${version}$3`)
+		},
+		{
+			file: path.join(root, 'plugin.json'),
+			what: 'plugin.json',
+			skip: skill !== 'postey',
+			apply: (s) => replaceOne(s, /("version":\s*")([^"]+)(")/, `$1${version}$3`)
 		}
 	];
 }

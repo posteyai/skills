@@ -1,0 +1,22 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "postey",
+  "version": "3.4.0",
+  "description": "Run social media from your agent with Postey, the AI social media manager: one caption per network for X, LinkedIn, Instagram, TikTok, YouTube, Threads, Bluesky, Facebook and Pinterest, published or scheduled only after you approve. Also comment replies, comment-to-DM automations, a Store for digital products, and post analytics.",
+  "author": {
+    "name": "Postey",
+    "email": "support@postey.ai",
+    "url": "https://postey.ai"
+  },
+  "homepage": "https://postey.ai/mcp",
+  "repository": "https://github.com/posteyai/skills",
+  "license": "MIT",
+  "keywords": ["social-media", "instagram", "linkedin", "tiktok", "youtube", "threads", "bluesky", "x", "scheduling", "captions", "comment-to-dm", "mcp"],
+  "extensions": {
+    "com.nousresearch.hermes": {
+      "servers": {
+        "postey": { "trust": "untrusted" }
+      }
+    }
+  }
+}
