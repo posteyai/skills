@@ -4,6 +4,45 @@ All notable user-facing changes to the Postey skill and its CLI are documented h
 
 The format is based on Keep a Changelog.
 
+## 3.4.0
+
+**Uploads are checked before they start, and the CLI waits for processing.** `media:upload` now
+sends every file, of any size, straight to S3. Before it does, it reads the upload limits from the
+API, compares the file's first bytes with its extension, and for a PDF reads the encryption flag
+and page count, then refuses a file the server would refuse. A server that answers 202 from
+`complete` is polled on `/status` until the file is ready, and the final media (with its `url`) is
+printed. A timeout or server error from `complete` is retried, since that call is safe to repeat. If the limits cannot be fetched, the old local table is used; older servers that finish in
+one call work as before.
+
+**Large uploads go straight to S3.** `media:upload` for files over 50 MB now sends each chunk
+directly to S3 with a presigned URL and reports its ETag to the API, instead of streaming 16 MB
+chunks through the backend. Command usage and output are unchanged. Needs a backend that accepts
+`/media/chunked/init/direct` with `doc_id=0`.
+
+## 3.3.0 (postey-ops 1.1.0, Claude directory 1.1.0)
+
+**Draft TTL guidance.** Agents offer a TTL before creating many variants, once per session,
+and suggest it for unwanted open drafts. They set it only when asked, through MCP `expires_in`,
+or clear it with `keep: true`. They report the returned date, explain that app edits keep the
+draft, and state the plan's Trash window (Free 3 days, Creator 7, Team 14, Agency 30).
+Trash counts toward storage until emptied or purged. Scheduling, publishing and restoring
+clear the TTL. The ops pack and Claude directory carry the same guidance.
+
+## 3.2.4
+
+**Authentication guidance matches browser-session requirements.** API-key and agent-token
+creation require a signed-in browser session; headless clients must ask the user for an MCP
+key. Enforced MCP grant denials are documented as `PERMISSION_DENIED` tool errors inside
+HTTP 200 responses.
+
+## 3.2.3
+
+**Muse Code support.** The plugin folder ships `.muse-plugin/plugin.json`, so Muse Code can install
+Postey from this repo: `muse plugins marketplace add postey https://github.com/posteyai/skills`,
+then `muse plugins install postey@postey` and `muse plugins approve postey`. It installs the hub
+skill and registers the Postey MCP server (`https://mcp.postey.ai/mcp`). The packs are not offered
+on Muse yet. Nothing changes for other agents.
+
 ## 3.2.2
 
 **Claude directory listing unblocked.** The plugin folder ships `.claude-plugin/plugin.json` and

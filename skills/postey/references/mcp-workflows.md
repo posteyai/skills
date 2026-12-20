@@ -27,7 +27,7 @@ the failure they prevent is invisible until after publication.
    [Account Selection](../SKILL.md#account-selection) for the etiquette; it is not optional even
    when there is only one account.
 2. **Get writing guidance** — the `compose-post` prompt, or the caption references
-   ([caption-playbook.md](caption-playbook.md), [hook-formulas.md](hook-formulas.md)).
+   (`caption-playbook`, `hook-formulas`).
 3. **Create the draft** — `create_post`. Returns `post_id`.
    - Multi-platform goes in **one** call via `additional_platforms`, each platform carrying its
      own hand-written content. See
@@ -51,10 +51,32 @@ the failure they prevent is invisible until after publication.
 and platform config fields are preserved from the existing post — you do not need to re-send the
 whole post. Pass `media_urls=[]` to actually remove media, which is different from omitting it.
 
-**Two exceptions.** YouTube and Pinterest each require their title field on *every* call
+**Two exceptions for content updates.** YouTube and Pinterest each require their title field
 (`contents[0].youtube_title`, `contents[0].pinterest_title`), and allow exactly one content item.
 The server refuses the call and names the field if you forget, so this is a convenience note, not
 a rule you have to remember.
+
+## Draft TTL
+
+Offer a TTL; never set one the user did not ask for. When asked for many variants, offer it
+before creating the batch, once per session. If there are already many open drafts, suggest
+it for the ones they do not need. Apply it only to drafts the user names or a batch the user
+asked for, including app-made drafts. There is no standing default.
+
+- MCP `create_post`: optional `expires_in`, such as `"72h"` or `"7d"`, from 1 hour to 30 days.
+- MCP `update_post`: `expires_in` sets or replaces the TTL; `keep: true` clears it. These calls
+  need only `post_id` and the TTL choice, with no platform or content. Only live DRAFT posts
+  can carry a TTL; omitting both leaves the TTL unchanged. MCP content edits do not clear it.
+- Results return `auto_trash_at` in UTC. Always tell the user the date from that result and
+  that editing in the app keeps the draft. Scheduling, publishing and restoring clear the TTL.
+
+Expiry moves the draft to Trash, where it can be restored for the account's plan window:
+Free 3 days, Creator 7 days, Team (Brand) 14 days, Agency 30 days. Tell the user their window.
+Trash counts toward storage; always say storage comes back only when Trash is emptied or purged.
+
+For example: "These drafts move to Trash on <date, time UTC>. Editing in the app keeps a draft.
+Your Creator plan keeps it in Trash for 7 days. Storage comes back only when Trash is emptied
+or purged."
 
 ## Repurposing Across Platforms
 
@@ -107,7 +129,7 @@ promise the user an upload.
 | `upload_media(source_type='base64')` | no | Inline bytes, small files only — the cap is on the tool's own description |
 | `file_manager()` then `list_files()` | no | A file on the user's machine, any client. Drag-and-drop; the bytes go straight to the CDN and never enter your context |
 | `upload_media(source_type='local_path')` | **yes** | A local path read directly. Also needs API-key auth, so it is unavailable to OAuth clients and on the hosted server |
-| `media:upload` above 50 MB | **yes** | The CLI switches to the chunked path on its own — init, parallel chunks with retry, complete. There is no MCP equivalent |
+| `media:upload` | **yes** | Any size goes straight to S3 in parts with retry. The CLI first checks the file against the server's limits, its first bytes and, for a PDF, encryption and page count, and waits for the server to finish processing. There is no MCP equivalent |
 | `video transcribe` on a local file | **yes** | Runs ffmpeg on the user's machine |
 
 **Without the skill, `file_manager` is the answer for a local file** — not an apology. It reaches
