@@ -17,6 +17,7 @@ skills/  (repo: posteyai/skills)
 ├── .grok-plugin/
 │   └── plugin.json            — Grok Build manifest; the whole repo is the plugin (xai-org/plugin-marketplace pins a commit of it)
 ├── .mcp.json                  — The hosted Postey MCP server for the Grok Build plugin; must match skills/postey/.mcp.json
+├── gemini-extension.json      — Gemini CLI extension (the hosted MCP server); the gallery indexes it via the repo's gemini-cli-extension topic
 ├── .claude/
 │   └── settings.json          — extraKnownMarketplaces for team auto-install
 ├── .github/workflows/
@@ -153,7 +154,7 @@ There is no build step, no lint config, and no formatter config in this repo.
 
 ## When Editing the Skill or CLI
 
-1. **Set the version with `node scripts/set-version.mjs X.Y.Z`.** It writes all eleven places — `skills/postey/SKILL.md` frontmatter, `skills/postey/.claude-plugin/plugin.json` and `skills/postey/.muse-plugin/plugin.json` (hub only), the plugin entry in `.claude-plugin/marketplace.json`, `skills/postey/pack.json` (version AND the tag in `rawBase`), the `skills/REGISTRY.md` row, the README badge, and (hub only) `.codex-plugin/plugin.json`, `.cursor-plugin/plugin.json` and `.grok-plugin/plugin.json`. It fails loudly if any file or anchor is missing rather than writing ten of eleven. `--check` reports without writing. Then run `node scripts/check-versions.js` — the writer and the assertion are separate programs on purpose, so a bug in one cannot silence the other.
+1. **Set the version with `node scripts/set-version.mjs X.Y.Z`.** It writes all twelve places — `skills/postey/SKILL.md` frontmatter, `skills/postey/.claude-plugin/plugin.json` and `skills/postey/.muse-plugin/plugin.json` (hub only), the plugin entry in `.claude-plugin/marketplace.json`, `skills/postey/pack.json` (version AND the tag in `rawBase`), the `skills/REGISTRY.md` row, the README badge, and (hub only) `.codex-plugin/plugin.json`, `.cursor-plugin/plugin.json`, `.grok-plugin/plugin.json` and `gemini-extension.json`. It fails loudly if any file or anchor is missing rather than writing eleven of twelve. `--check` reports without writing. Then run `node scripts/check-versions.js` — the writer and the assertion are separate programs on purpose, so a bug in one cannot silence the other.
 
    **After the release merges, push the tag: `git tag skills/postey/vX.Y.Z <merge-sha> && git push origin skills/postey/vX.Y.Z`.** pack.json's `rawBase` pins it, so every fetch-based install 404s until it exists. `scripts/check-release-tag.mjs` asserts this against the remote and runs in CI on `main` only — a release PR legitimately carries a version whose tag is not pushed yet.
 

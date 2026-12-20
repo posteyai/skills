@@ -43,6 +43,7 @@ function fixture({ version = '1.0.0', omit = [] } = {}) {
 	write('.codex-plugin/plugin.json', JSON.stringify({ name: 'postey', version }));
 	write('.cursor-plugin/plugin.json', JSON.stringify({ name: 'postey', version }));
 	write('.grok-plugin/plugin.json', JSON.stringify({ name: 'postey', version }));
+	write('gemini-extension.json', JSON.stringify({ name: 'postey', version }));
 	write('skills/REGISTRY.md', `| Skill | What | Status | Version |\n|---|---|---|---|\n| [postey](postey/) | hub | stable | ${version} |\n`);
 	write('README.md', `# Postey\n\n[![Version](https://img.shields.io/badge/version-${version}-green.svg)]()\n`);
 	return root;
@@ -85,6 +86,7 @@ for (const missing of [
 	'skills/postey/.claude-plugin/plugin.json',
 	'skills/postey/.muse-plugin/plugin.json',
 	'.grok-plugin/plugin.json',
+	'gemini-extension.json',
 	'skills/postey/pack.json',
 	'.claude-plugin/marketplace.json',
 	'skills/REGISTRY.md',
