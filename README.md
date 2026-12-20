@@ -105,6 +105,8 @@ Set up Postey by following instructions: https://raw.githubusercontent.com/poste
 
 That is the same prompt [the app](https://app.postey.ai?settings=agents&section=advanced) hands you under **AI & Agents**. The steps below are the pieces it runs, for anyone doing it by hand.
 
+**Kiro:** one click adds the server. [![Add to Kiro](https://kiro.dev/images/add-to-kiro.svg)](https://kiro.dev/launch/mcp/add?name=postey&config=%7B%22url%22%3A%22https%3A%2F%2Fmcp.postey.ai%2Fmcp%22%2C%22disabled%22%3Afalse%2C%22autoApprove%22%3A%5B%5D%7D)
+
 ### Claude Code (recommended)
 
 This path installs the skill and the MCP server together.
@@ -240,6 +242,14 @@ The CLI needs Node.js 18 or newer, for the built-in `fetch`. Install a recent No
 - List drafts with the `get_posts` MCP tool (`status=DRAFT`), or read one directly from the `postey://posts/{id}/content/{platform}` resource.
 
 </details>
+
+## Privacy
+
+Postey's privacy policy is at [postey.ai/privacy](https://postey.ai/privacy). The MCP server acts only on the Postey account you sign in with, and nothing publishes or schedules until you approve it.
+
+## Support
+
+Email [support@postey.ai](mailto:support@postey.ai), or open an issue in this repository.
 
 ## Links
 
