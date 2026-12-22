@@ -17,7 +17,6 @@ skills/  (repo: posteyai/skills)
 ├── .grok-plugin/
 │   └── plugin.json            — Grok Build manifest; the whole repo is the plugin (xai-org/plugin-marketplace pins a commit of it)
 ├── .mcp.json                  — The hosted Postey MCP server for the Grok Build plugin; must match skills/postey/.mcp.json
-├── plugin.json + mcp.json     — Agent Plugins v1 package for the Hermes plugin catalog (NousResearch/hermes-agent plugin-catalog/postey.yaml pins a commit)
 ├── gemini-extension.json      — Gemini CLI extension (the hosted MCP server); the gallery indexes it via the repo's gemini-cli-extension topic
 ├── .claude/
 │   └── settings.json          — extraKnownMarketplaces for team auto-install
@@ -44,6 +43,8 @@ skills/  (repo: posteyai/skills)
 │   └── pack-manifest.test.js  — pack.json completeness + version + tag-pinned rawBase, per skill
 ├── claude-directory/
 │   └── postey/                — The Claude directory plugin: markdown only, MCP for everything (see Multi-Skill Conventions)
+├── hermes/
+│   └── postey/                — The Hermes catalog package (Agent Plugins v1): markdown only, no CLI, own version. NousResearch/hermes-agent plugin-catalog/postey.yaml pins a commit and this subdir
 ├── templates/
 │   └── skill/                 — Starter template for new skills (copy and fill in). Kept out of skills/ so whole-repo installers (Grok, Codex) don't ship it
 └── skills/
@@ -71,6 +72,7 @@ skills/  (repo: posteyai/skills)
 - **Each skill is self-contained** in its `skills/<name>/` directory — no runtime cross-dependencies between skills.
 - **Each pack folder is a plain skill folder** — no `.claude-plugin/`, no `.mcp.json`. ClawHub refuses a folder that holds a plugin manifest. A pack's Claude Code plugin is defined entirely by its entry in `.claude-plugin/marketplace.json` (`strict: false`, `dependencies: ["postey"]`). **The hub is the exception:** `skills/postey/` carries `.claude-plugin/plugin.json` and `.mcp.json`, because the Claude directory blocks a submitted plugin folder with no `plugin.json`; its entry is not `strict: false` and carries no `mcpServers`. It also carries `.muse-plugin/plugin.json`, because Muse Code rejects the Claude manifest's http MCP server and reads its own manifest first. ClawHub gets the hub from a staged copy without those three files (RUNBOOK Step 2). `tests/plugin-layout.test.mjs` enforces all of this.
 - **The Claude directory gets `claude-directory/postey/`, not the hub.** Postey is not a Verified organization there, and the directory refuses scripts, `allowed-tools` beyond Read/Grep/Glob/LS, and frontmatter keys outside its list from anyone else. That folder ships only markdown, JSON and the icon, does everything through the MCP server, and has its own version. Its `references/` are byte-identical copies of the hub's craft references: edit the hub, then copy. `tests/claude-directory-plugin.test.mjs` enforces all of this.
+- **The Hermes catalog gets `hermes/postey/`, not the hub.** Its admission scan refuses the CLI's own credential storage and shell examples, so the folder ships only markdown and JSON and does everything through the MCP server. Its skill is a copy of `claude-directory/postey/skills/postey/` with its own version line and "Hermes" for "Claude": edit there, then copy. `tests/hermes-package.test.mjs` enforces this.
 - **Shared dev tooling** lives in `scripts/` at the repo root (CI checks only, never runtime code).
 - **Git tags** use the format `skills/{name}/vX.Y.Z` (e.g. `skills/postey/v1.2.0`).
 - **Version must be consistent** across every place `scripts/set-version.mjs` writes (see "When Editing the Skill or CLI"). The CI `check-versions.js` script enforces this.
@@ -155,7 +157,7 @@ There is no build step, no lint config, and no formatter config in this repo.
 
 ## When Editing the Skill or CLI
 
-1. **Set the version with `node scripts/set-version.mjs X.Y.Z`.** It writes all thirteen places — `skills/postey/SKILL.md` frontmatter, `skills/postey/.claude-plugin/plugin.json` and `skills/postey/.muse-plugin/plugin.json` (hub only), the plugin entry in `.claude-plugin/marketplace.json`, `skills/postey/pack.json` (version AND the tag in `rawBase`), the `skills/REGISTRY.md` row, the README badge, and (hub only) `.codex-plugin/plugin.json`, `.cursor-plugin/plugin.json`, `.grok-plugin/plugin.json`, `gemini-extension.json` and the root `plugin.json`. It fails loudly if any file or anchor is missing rather than writing twelve of thirteen. `--check` reports without writing. Then run `node scripts/check-versions.js` — the writer and the assertion are separate programs on purpose, so a bug in one cannot silence the other.
+1. **Set the version with `node scripts/set-version.mjs X.Y.Z`.** It writes all twelve places — `skills/postey/SKILL.md` frontmatter, `skills/postey/.claude-plugin/plugin.json` and `skills/postey/.muse-plugin/plugin.json` (hub only), the plugin entry in `.claude-plugin/marketplace.json`, `skills/postey/pack.json` (version AND the tag in `rawBase`), the `skills/REGISTRY.md` row, the README badge, and (hub only) `.codex-plugin/plugin.json`, `.cursor-plugin/plugin.json`, `.grok-plugin/plugin.json` and `gemini-extension.json`. It fails loudly if any file or anchor is missing rather than writing eleven of twelve. `--check` reports without writing. Then run `node scripts/check-versions.js` — the writer and the assertion are separate programs on purpose, so a bug in one cannot silence the other.
 
    **After the release merges, push the tag: `git tag skills/postey/vX.Y.Z <merge-sha> && git push origin skills/postey/vX.Y.Z`.** pack.json's `rawBase` pins it, so every fetch-based install 404s until it exists. `scripts/check-release-tag.mjs` asserts this against the remote and runs in CI on `main` only — a release PR legitimately carries a version whose tag is not pushed yet.
 
