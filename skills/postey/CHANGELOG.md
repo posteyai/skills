@@ -4,6 +4,15 @@ All notable user-facing changes to the Postey skill and its CLI are documented h
 
 The format is based on Keep a Changelog.
 
+## 3.4.1
+
+**Security: your API key stays with Postey.** If the API answered with a redirect to another site, the
+CLI followed it and sent the `X-API-Key` header along. It now stops with an error instead.
+
+**Security: `video transcribe` refuses more private addresses.** Loopback, link-local and private
+addresses written as IPv6 (such as `[::ffff:169.254.169.254]`), `localhost.`, shared-network
+addresses, and names that resolve to a private address are now refused.
+
 ## 3.4.0
 
 **Uploads are checked before they start, and the CLI waits for processing.** `media:upload` now

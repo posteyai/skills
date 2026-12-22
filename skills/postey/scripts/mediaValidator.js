@@ -361,6 +361,7 @@ async function fetchLimits(apiBase, auth) {
   try {
     const res = await fetch(`${apiBase}/media/limits`, {
       headers: { [auth.header]: auth.value },
+      redirect: 'error', // X-API-Key would follow a redirect to another site
       signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) return null;
@@ -387,6 +388,7 @@ async function pollUpload(apiBase, auth, uploadId) {
     try {
       const res = await fetch(`${apiBase}/media/chunked/${uploadId}/status`, {
         headers: { [auth.header]: auth.value },
+        redirect: 'error',
         signal: AbortSignal.timeout(30000),
       });
       if (res.ok) body = await res.json();

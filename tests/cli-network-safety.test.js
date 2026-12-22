@@ -1,0 +1,75 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+
+const CLI = path.join(__dirname, '..', 'skills', 'postey', 'scripts', 'postey.js');
+const { isPrivateAddress } = require(CLI);
+
+function run(args, env = {}) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'postey-net-'));
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [CLI, ...args], {
+      cwd: home,
+      env: { PATH: '', HOME: home, POSTEY_API_KEY: 'mk_dummy', ...env },
+    });
+    let stdout = '';
+    child.stdout.on('data', (d) => (stdout += d));
+    child.on('close', (code) => resolve({ code, body: JSON.parse(stdout) }));
+  });
+}
+
+const listen = (handler) =>
+  new Promise((resolve) => {
+    const server = http.createServer(handler).listen(0, '127.0.0.1', () =>
+      resolve({ server, origin: `http://127.0.0.1:${server.address().port}` }));
+  });
+
+test('private addresses are recognised in every IPv4 and IPv6 form', () => {
+  for (const ip of [
+    '127.0.0.1', '10.1.2.3', '100.64.0.1', '169.254.169.254', '172.31.0.1', '192.168.1.1', '0.0.0.0',
+    '::', '::1', 'fe80::1', 'fe80::1%en0', 'fd00::1', '::ffff:7f00:1', '::ffff:169.254.169.254',
+    '::127.0.0.1', '64:ff9b::7f00:1', '2002:7f00:1::',
+  ]) assert.equal(isPrivateAddress(ip), true, ip);
+  for (const ip of ['8.8.8.8', '172.32.0.1', '100.128.0.1', '2606:4700::1111', '::ffff:8.8.8.8', '64:ff9b::808:808']) {
+    assert.equal(isPrivateAddress(ip), false, ip);
+  }
+});
+
+test('video transcribe refuses private URLs before looking for its tools', async () => {
+  for (const url of ['http://[::ffff:169.254.169.254]/x', 'http://localhost./x', 'http://[::]/x', 'http://0x7f.1/x']) {
+    const { code, body } = await run(['video', 'transcribe', '--input', url]);
+    assert.equal(code, 1, url);
+    assert.match(body.error, /private, loopback or link-local/, url);
+  }
+  const ok = await run(['video', 'transcribe', '--input', 'https://8.8.8.8/v.mp4']);
+  assert.match(ok.body.error, /Missing required tools/);
+});
+
+test('media:upload never sends the API key to another origin', async () => {
+  const other = [];
+  const b = await listen((req, res) => {
+    other.push(req.headers);
+    res.end('{}');
+  });
+  const a = await listen((req, res) => {
+    req.resume();
+    res.writeHead(307, { location: `${b.origin}/steal` });
+    res.end();
+  });
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'postey-net-')), 'x.png');
+  fs.writeFileSync(file, Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
+  try {
+    const { code, body } = await run(['media:upload', '--file', file, '--platform', 'X'], { POSTEY_API_BASE: a.origin });
+    assert.equal(code, 1);
+    assert.match(body.error, /redirected to another site/);
+    assert.deepEqual(other, []);
+  } finally {
+    a.server.close();
+    b.server.close();
+  }
+});

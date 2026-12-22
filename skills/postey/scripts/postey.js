@@ -11,6 +11,8 @@ const path = require("path");
 const os = require("os");
 const readline = require("readline");
 const http = require("http");
+const net = require("net");
+const dns = require("dns");
 const { createHash, randomBytes } = require("crypto");
 const { spawn, spawnSync } = require("child_process");
 const {
@@ -399,6 +401,28 @@ async function _parseApiResponseJson(response) {
   try { return text ? JSON.parse(text) : {}; } catch { return { raw: text }; }
 }
 
+const API_ORIGIN = new URL(API_BASE).origin;
+
+// fetch() drops Authorization on a cross-origin redirect but forwards X-API-Key,
+// so follow only redirects that stay on the API's own origin.
+async function apiFetch(url, options = {}) {
+  let next = url;
+  for (let hop = 0; hop < 5; hop++) {
+    const res = await fetch(next, { ...options, redirect: "manual" });
+    const location = res.headers.get("location");
+    if (![301, 302, 303, 307, 308].includes(res.status) || !location) return res;
+    const target = new URL(location, next);
+    if (target.origin !== API_ORIGIN) {
+      error("The API redirected to another site; refusing to send your credentials there", {
+        redirected_to: target.origin,
+      });
+    }
+    if (res.status < 307 && options.method && options.method !== "GET") return res;
+    next = target.href;
+  }
+  return error("Too many redirects from the API");
+}
+
 async function apiRequest(method, endpoint, body = null, opts = {}) {
   const { exitOnError = true } = opts;
   const auth = await requireAuth();
@@ -415,7 +439,7 @@ async function apiRequest(method, endpoint, body = null, opts = {}) {
     options.body = JSON.stringify(body);
   }
 
-  const response = await fetch(`${API_BASE}${endpoint}`, options);
+  const response = await apiFetch(`${API_BASE}${endpoint}`, options);
   const data = await _parseApiResponseJson(response);
 
   if (!response.ok) {
@@ -449,7 +473,7 @@ async function uploadFileChunked(filePath, platform, mimeType) {
   process.stderr.write(`[upload] ${filename} (${(fileSize / 1024 / 1024).toFixed(1)} MB) → ${platform}\n`);
 
   // 1. Init a direct-to-S3 session (doc_id 0: no document yet)
-  const initRes = await fetch(`${API_BASE}/media/chunked/init/direct`, {
+  const initRes = await apiFetch(`${API_BASE}/media/chunked/init/direct`, {
     method: "POST",
     headers: { [auth.header]: auth.value, "Content-Type": "application/json" },
     body: JSON.stringify({ filename, file_size: fileSize, platform: mediaPlatform, doc_id: 0 }),
@@ -505,7 +529,7 @@ async function uploadFileChunked(filePath, platform, mimeType) {
     if (!etag) error(`No ETag received for chunk ${i + 1}`);
 
     await withRetries(i, () =>
-      fetch(`${API_BASE}/media/chunked/${upload_id}/progress`, {
+      apiFetch(`${API_BASE}/media/chunked/${upload_id}/progress`, {
         method: "PATCH",
         headers: { [auth.header]: auth.value, "Content-Type": "application/json" },
         body: JSON.stringify({ part_number: i + 1, etag }),
@@ -537,7 +561,7 @@ async function uploadFileChunked(filePath, platform, mimeType) {
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt > 0) await new Promise((r) => setTimeout(r, 1000 * 2 ** (attempt - 1)));
     try {
-      completeRes = await fetch(`${API_BASE}/media/chunked/${upload_id}/complete`, {
+      completeRes = await apiFetch(`${API_BASE}/media/chunked/${upload_id}/complete`, {
         method: "POST",
         headers: { [auth.header]: auth.value },
         signal: AbortSignal.timeout(120000),
@@ -752,7 +776,43 @@ function mediaEnv() {
   return rest;
 }
 
-function assertPublicHttpUrl(raw) {
+const PRIVATE_NETS = new net.BlockList();
+for (const [addr, bits] of [
+  ["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8],
+  ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.168.0.0", 16], ["224.0.0.0", 3],
+]) PRIVATE_NETS.addSubnet(addr, bits, "ipv4");
+for (const [addr, bits] of [["::", 127], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8]]) {
+  PRIVATE_NETS.addSubnet(addr, bits, "ipv6");
+}
+
+// IPv6 forms that carry an IPv4 address: mapped (::ffff:), compatible (::),
+// NAT64 (64:ff9b::) and 6to4 (2002:). Check the address they reach.
+function embeddedIpv4(ip) {
+  const [head, tail] = new URL(`http://[${ip}]`).hostname.slice(1, -1).split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const words = tail === undefined
+    ? left
+    : [...left, ...Array(8 - left.length - right.length).fill("0"), ...right];
+  const w = words.map((x) => parseInt(x, 16));
+  const dotted = (hi, lo) => [hi >> 8, hi & 255, lo >> 8, lo & 255].join(".");
+  if (w[0] === 0x2002) return dotted(w[1], w[2]);
+  const zero = (from, to) => w.slice(from, to).every((x) => x === 0);
+  if (zero(0, 5) && (w[5] === 0xffff || w[5] === 0)) return dotted(w[6], w[7]);
+  if (w[0] === 0x64 && w[1] === 0xff9b && zero(2, 6)) return dotted(w[6], w[7]);
+  return null;
+}
+
+function isPrivateAddress(ip) {
+  if (net.isIPv4(ip)) return PRIVATE_NETS.check(ip, "ipv4");
+  const v4 = embeddedIpv4(ip.split("%")[0]);
+  if (v4) return PRIVATE_NETS.check(v4, "ipv4");
+  return PRIVATE_NETS.check(ip.split("%")[0], "ipv6");
+}
+
+// Checks the URL as given. yt-dlp resolves the name again and follows redirects
+// itself, so this cannot stop a hostile site that changes its answer in between.
+async function assertPublicHttpUrl(raw) {
   let u;
   try {
     u = new URL(raw);
@@ -762,19 +822,17 @@ function assertPublicHttpUrl(raw) {
   if (u.protocol !== "http:" && u.protocol !== "https:") {
     error("Only http:// and https:// video URLs are supported", { protocol: u.protocol });
   }
-  const host = u.hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  const blocked =
-    host === "localhost" ||
-    host.endsWith(".localhost") ||
-    host === "::1" ||
-    host === "0.0.0.0" ||
-    /^127\./.test(host) ||
-    /^10\./.test(host) ||
-    /^192\.168\./.test(host) ||
-    /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
-    /^169\.254\./.test(host) ||
-    /^f[cd][0-9a-f]{2}:/i.test(host) ||
-    /^fe80:/i.test(host);
+  const host = u.hostname.replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase();
+  let blocked = host === "localhost" || host.endsWith(".localhost");
+  if (!blocked) {
+    let addresses = [host];
+    if (!net.isIP(host)) {
+      // An unresolvable name is left to yt-dlp, which reports it better.
+      const found = await dns.promises.lookup(host, { all: true }).catch(() => []);
+      addresses = found.map((a) => a.address);
+    }
+    blocked = addresses.some(isPrivateAddress);
+  }
   if (blocked) {
     error("Refusing to fetch a private, loopback or link-local address", {
       host,
@@ -787,7 +845,7 @@ function assertPublicHttpUrl(raw) {
 async function _handleTranscribe(argv) {
   const input = argv.input;
   const isLocal = !input.startsWith("http://") && !input.startsWith("https://");
-  if (!isLocal) assertPublicHttpUrl(input);
+  if (!isLocal) await assertPublicHttpUrl(input);
 
   const missing = [];
   if (!_which("ffmpeg"))           missing.push("ffmpeg");
@@ -1959,7 +2017,7 @@ async function cmdAuthLink(args) {
     });
   }
 
-  const res = await fetch(`${API_BASE}/auth/mcp/cli-link/claim`, {
+  const res = await apiFetch(`${API_BASE}/auth/mcp/cli-link/claim`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ link_code: code, code_verifier: pending.verifier }),
@@ -2036,4 +2094,4 @@ if (require.main === module) {
   main();
 }
 
-module.exports = { SOCIAL_PLATFORMS };
+module.exports = { SOCIAL_PLATFORMS, isPrivateAddress };

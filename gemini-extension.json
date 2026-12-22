@@ -1,6 +1,6 @@
 {
   "name": "postey",
-  "version": "3.4.0",
+  "version": "3.4.1",
   "description": "Run social media from Gemini CLI with Postey: one caption per network for X, LinkedIn, Instagram, TikTok, YouTube, Threads, Bluesky, Facebook and Pinterest, published or scheduled only after you approve. Also comment replies, comment-to-DM automations, a Store for digital products, and post analytics. Sign in with your Postey account on first connect.",
   "mcpServers": {
     "postey": {
