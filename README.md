@@ -157,10 +157,11 @@ Clone this repository and copy `skills/postey/` into the directory your agent re
 ### GitHub Copilot
 
 ```bash
-copilot plugin install posteyai/skills:copilot/postey
+copilot plugin marketplace add posteyai/skills
+copilot plugin install postey@postey-skills
 ```
 
-This installs a markdown-only skill and the hosted MCP server. In a Copilot session, run `/mcp auth postey` to sign in to Postey.
+This installs the skill and the hosted MCP server. In a Copilot session, run `/mcp auth postey` to sign in to Postey.
 
 ### Muse Code
 

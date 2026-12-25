@@ -33,6 +33,10 @@ test('connects the hosted server the hub uses', () => {
 	assert.deepStrictEqual(config.mcpServers, { postey: { type: 'streamable-http', url: hub } });
 });
 
+test('our own marketplace has no pluginRoot, which Copilot adds to every ./ source', () => {
+	assert.strictEqual(json(ROOT, '.claude-plugin', 'marketplace.json').metadata?.pluginRoot, undefined);
+});
+
 test('the manifest fits the marketplace limits', () => {
 	const manifest = json(PACKAGE, 'plugin.json');
 	assert.strictEqual(manifest.$schema, 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json');

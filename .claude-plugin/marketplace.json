@@ -5,9 +5,6 @@
     "email": "support@postey.ai"
   },
   "description": "Official skills from Postey, the AI social media manager: write, publish and schedule posts on Instagram, LinkedIn, X, TikTok, YouTube and 4 more networks from any AI agent",
-  "metadata": {
-    "pluginRoot": "./skills"
-  },
   "plugins": [
     {
       "name": "postey",
