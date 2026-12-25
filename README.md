@@ -2,7 +2,7 @@
 
 # Postey Skills — MCP Server & AI Agent Skills for Social Media
 
-**Draft, schedule and publish social posts to nine platforms from any AI agent.**
+**The AI social media manager for Instagram, LinkedIn, X, TikTok, YouTube and 4 more networks, run from any AI agent.**
 
 [**Website**](https://postey.ai) · [**MCP Server**](https://postey.ai/mcp) · [**Docs**](https://postey.ai/docs) · [**Claude setup**](https://postey.ai/docs/claude) · [**Sign in**](https://app.postey.ai)
 
@@ -15,7 +15,7 @@
 
 ---
 
-[Postey](https://postey.ai) is a social media publishing platform that AI agents can drive directly. This repository holds two things: the public documentation for the **hosted Postey MCP server**, and the **agent skills** that install on top of it.
+[Postey](https://postey.ai) is an AI social media manager: a platform to build distribution through AI agents. Your agent writes a version of each post for every network, shows you the drafts, and publishes or schedules them once you approve. This repository holds two things: the public documentation for the **hosted Postey MCP server**, and the **agent skills** that install on top of it.
 
 Supported platforms: **X (Twitter), LinkedIn, Instagram, TikTok, YouTube, Threads, Bluesky, Facebook and Pinterest.**
 
@@ -23,7 +23,7 @@ Works with Claude, Claude Code, Cursor, Windsurf, Codex, Gemini CLI, GitHub Copi
 
 ## Quick start
 
-Connect the hosted MCP server. Nothing to install, and connecting is free.
+Connect the hosted MCP server. There is nothing to install. Connecting an AI agent is included in the paid plans and the 7-day free trial.
 
 ```
 https://mcp.postey.ai/mcp
@@ -51,9 +51,9 @@ If you arrived here from an MCP registry, the server is what you want.
 | **Endpoint** | `https://mcp.postey.ai/mcp` |
 | **Transport** | Streamable HTTP, hosted |
 | **Registry** | [`ai.postey/postey`](https://registry.modelcontextprotocol.io) in the official MCP Registry |
-| **Tools** | 33, plus MCP resources and prompts |
+| **Tools** | Drafts, publishing, scheduling, comments, comment-to-DM automations, analytics, teams and your Store. The [server card](https://mcp.postey.ai/.well-known/mcp/server-card.json) has the current list |
 | **Auth** | OAuth 2.1 + PKCE, or an `X-API-Key` header |
-| **Cost** | Free to connect |
+| **Cost** | Included in paid plans and the 7-day free trial ([pricing](https://postey.ai/pricing)) |
 | **Setup guides** | **[postey.ai/mcp](https://postey.ai/mcp)** |
 
 Two ways to authenticate:
@@ -166,7 +166,7 @@ This installs the hub skill and the hosted MCP server (`https://mcp.postey.ai/mc
 
 ### Grok Build
 
-Type `/marketplace` in Grok Build, find **Postey** and press `i`. This installs the whole repo as one plugin: the hub, every pack, and the hosted MCP server from [`.mcp.json`](.mcp.json). Sign in with your Postey account on first connect.
+Postey is waiting for approval in the [Grok Build marketplace](https://github.com/xai-org/plugin-marketplace/pull/1803). Once it is listed, type `/marketplace` in Grok Build, find **Postey** and press `i`. This installs the whole repo as one plugin: the hub, every pack, and the hosted MCP server from [`.mcp.json`](.mcp.json). Sign in with your Postey account on first connect.
 
 The plugin talks to two Postey hosts and nothing else: `https://mcp.postey.ai/mcp` (the MCP server, OAuth or `X-API-Key`) and `https://srvr.postey.ai` (the bundled CLI's API and OAuth endpoints, only when a skill runs it). See [Credentials](#credentials).
 
@@ -268,5 +268,5 @@ MIT — see [LICENSE](LICENSE).
 ---
 
 <div align="center">
-Built by <a href="https://postey.ai"><b>Postey</b></a> — social media publishing for AI agents.
+Built by <a href="https://postey.ai"><b>Postey</b></a> — the AI social media manager for AI agents.
 </div>

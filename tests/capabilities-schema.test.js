@@ -1,6 +1,8 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const {
@@ -98,8 +100,11 @@ test('every real skill declares a schema-valid capabilities block', () => {
 });
 
 test('the template capabilities block is commented out, so it parses as empty', () => {
-  assert.deepStrictEqual(
-    readCapabilities(path.join(ROOT, 'templates', 'skill')),
-    { owns: [], reads: [], prompts: [] }
-  );
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'postey-template-'));
+  try {
+    fs.copyFileSync(path.join(ROOT, 'templates', 'skill', 'SKILL.template.md'), path.join(dir, 'SKILL.md'));
+    assert.deepStrictEqual(readCapabilities(dir), { owns: [], reads: [], prompts: [] });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
