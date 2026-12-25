@@ -1,9 +1,9 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "ai.postey/postey",
-  "title": "Postey",
-  "description": "Draft, schedule and publish social posts to nine platforms from any AI agent.",
-  "version": "3.0.0",
+  "title": "Postey: AI social media manager for Instagram, LinkedIn, X & TikTok",
+  "description": "Create, schedule and publish posts to Instagram, LinkedIn, X, TikTok, YouTube and 4 more networks.",
+  "version": "3.0.2",
   "websiteUrl": "https://postey.ai",
   "icons": [
     {
