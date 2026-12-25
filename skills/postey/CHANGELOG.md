@@ -25,9 +25,9 @@ your key in it.
 `video post`, refuse loopback, link-local and private addresses in every form (such as
 `[::ffff:169.254.169.254]`), names that resolve to one, redirects to one, and links to one inside a
 page or playlist. Live streams and `rtmp://` or `rtsp://` links no longer download. If you set your
-own proxy (`HTTPS_PROXY`, `HTTP_PROXY` or `ALL_PROXY`), every download uses it and only the URL you
-pass is checked. ffmpeg cannot use a SOCKS proxy, so with one the cover step connects directly, to
-public addresses only.
+own proxy (`HTTPS_PROXY`, `HTTP_PROXY` or `ALL_PROXY`), every download uses it, `NO_PROXY` is ignored
+and only the URL you pass is checked. ffmpeg cannot use a SOCKS proxy, so with one the cover step
+connects directly, to public addresses only.
 
 **Security: a video's title can no longer put a local file in its thumbnail.** ImageMagick reads text
 that starts with `@` as the name of a file to draw.

@@ -311,8 +311,9 @@ an older deployment, so it stays in the list. No `hermes mcp add` option writes 
 which is why these calls are the only path. To undo one, use `hermes config unset`.
 `hermes config delete` exits 2.
 
-Confirm the result with `hermes config get mcp_servers.postey`. It prints `url`, `auth`,
-`skip_preflight` and, on track C, `headers`.
+Confirm the result with `hermes config get mcp_servers.postey.url`, then the same for `.auth`,
+which prints `null` or `none` on track C. Do not print the whole entry: Hermes fills in the key
+there, and it can end up in your output.
 
 **Verify:** run your agent's MCP list command. In Claude Code that is
 `claude mcp list`. Confirm that `postey` appears. A new server that reports
@@ -406,7 +407,7 @@ the server answers `401`.
 | Claude Code, Gemini CLI, Amp, Hermes Agent | `${POSTEY_API_KEY}` |
 | Kiro | `${POSTEY_API_KEY}`, once the user approves the variable in Kiro |
 | Goose | `${POSTEY_API_KEY}`, with `POSTEY_API_KEY` also listed under `env_keys` |
-| Cursor, Windsurf, VS Code, Cline, Roo Code | `${env:POSTEY_API_KEY}` |
+| Cursor, Windsurf, VS Code, Cline, Roo Code | `${env:POSTEY_API_KEY}`. Cursor before 3.37 can skip names that end in `_KEY`: there, the user puts the key in the file themselves |
 | opencode | `{env:POSTEY_API_KEY}` |
 | Codex CLI | No `headers`. Add `env_http_headers = { "X-API-Key" = "POSTEY_API_KEY" }` to the server entry |
 | Zed, and any client not listed | The user puts the key in the file themselves |
@@ -689,7 +690,8 @@ Registering a server does not load it into a running session. Reload before Step
 
 | Agent | Action |
 |---|---|
-| Hermes Agent | None. It reloads when the config changes. The tools arrive in your next turn |
+| Hermes Agent, track A | None. It reloads when the config changes. The tools arrive in your next turn |
+| Hermes Agent, track C | Run `hermes gateway restart` from another terminal. A key saved in `~/.hermes/.env` does not trigger a reload |
 | Claude Code | Restart the session |
 | Everything else | Restart the agent |
 

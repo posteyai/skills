@@ -917,7 +917,8 @@ async function _runOnline(cmd, args) {
   let own = ["https_proxy", "all_proxy", "http_proxy"].flatMap((k) => [env[k], env[k.toUpperCase()]]).find(Boolean);
   if (own && !own.includes("://")) own = `http://${own}`;
   const proxy = own && (cmd !== "ffmpeg" || own.startsWith("http://")) ? null : await publicOnlyProxy();
-  if (proxy) for (const k of Object.keys(env)) if (/_proxy$/i.test(k)) delete env[k];
+  // This drops no_proxy too: it would let a redirect to localhost skip either proxy.
+  for (const k of Object.keys(env)) if (/_proxy$/i.test(k)) delete env[k];
   env.http_proxy = env.https_proxy = env.all_proxy = proxy?.url || own;
   // yt-dlp runs the yt-dlp.conf of the current directory, commands included, so
   // it must not start in a project that somebody else wrote.

@@ -182,13 +182,13 @@ test('downloads go through the proxy and start outside the project directory', a
 test('a proxy the user set is used by every tool that supports it', async () => {
   for (const name of ['HTTPS_PROXY', 'http_proxy', 'ALL_PROXY']) {
     const tools = fakeTools(['yt-dlp', 'ffmpeg', 'whisper']);
-    await transcribe({ PATH: tools.PATH, [name]: 'http://proxy.corp:3128' });
-    await videoPost('https://8.8.8.8/v.mp4', { PATH: tools.PATH, [name]: 'proxy.corp:3128' });
+    const NO_PROXY = 'localhost,127.0.0.1';
+    await transcribe({ PATH: tools.PATH, NO_PROXY, [name]: 'http://proxy.corp:3128' });
+    await videoPost('https://8.8.8.8/v.mp4', { PATH: tools.PATH, NO_PROXY, [name]: 'proxy.corp:3128' });
     const calls = tools.calls();
     assert.deepEqual(calls.map((c) => c.name), ['yt-dlp', 'yt-dlp', 'ffmpeg']);
-    for (const { proxies: { http_proxy, https_proxy, all_proxy } } of calls) {
-      assert.deepEqual({ http_proxy, https_proxy, all_proxy }, allThree('http://proxy.corp:3128'), name);
-    }
+    // No NO_PROXY: with it, a link that redirects to localhost would skip the proxy.
+    for (const { proxies } of calls) assert.deepEqual(proxies, allThree('http://proxy.corp:3128'), name);
   }
 });
 
@@ -274,9 +274,12 @@ test('a bad POSTEY_API_BASE does not stop commands that make no request', async 
 test('upload polling follows a same-origin redirect and refuses a cross-origin one', { timeout: 10_000 }, async () => {
   const { pollUpload } = require('../skills/postey/scripts/mediaValidator.js');
   const other = [];
+  let evilPolls = 0;
   const b = await listen((req, res) => { other.push(req.headers); res.end('{}'); });
   const a = await listen((req, res) => {
     if (req.url === '/moved') return res.end(JSON.stringify({ status: 'completed', result: { url: 'u' } }));
+    // Ends the polling loop if the refusal ever breaks. It would otherwise run for 15 minutes.
+    if (req.url.includes('/evil/') && evilPolls++) return res.end(JSON.stringify({ status: 'failed' }));
     res.writeHead(307, { location: req.url.includes('/evil/') ? `${b.origin}/steal` : '/moved' });
     res.end();
   });
