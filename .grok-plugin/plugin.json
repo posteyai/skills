@@ -1,6 +1,6 @@
 {
   "name": "postey",
-  "version": "3.4.0",
+  "version": "3.4.1",
   "description": "AI social media manager. Write, publish and schedule posts on X, LinkedIn, Instagram, TikTok, YouTube, Threads, Bluesky, Facebook and Pinterest via Postey's hosted MCP server. One draft per network against each one's real limits; nothing publishes until you approve. Sign in with your Postey account on first connect.",
   "author": {
     "name": "Postey",

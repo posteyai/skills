@@ -16,7 +16,9 @@ function mediaEnv() {
     POSTEY_API_KEY, POSTEY_AUTH_TOKEN, // eslint-disable-line no-unused-vars
     ...rest
   } = process.env;
-  return rest;
+  // Whisper loads numba, which obeys a .numba_config.yaml in the current folder. Its
+  // chrome_trace setting names a file to overwrite; the environment outranks it.
+  return { ...rest, NUMBA_CHROME_TRACE: "" };
 }
 
 const fs = require("fs");
@@ -107,7 +109,10 @@ function _buildThumbnail(videoFile, { thumbText, thumbTime, outDir }) {
   if (thumbText && imBin) {
     const FONTS = ["/System/Library/Fonts/Supplemental/Arial Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"];
     const fontArg = FONTS.find((f) => fs.existsSync(f)) || "Arial-Bold";
-    const baseArgs = ["-font", fontArg, "-pointsize", "64", "-fill", "white", "-stroke", "black", "-strokewidth", "2", "-gravity", "South", "-annotate", "+0+120", thumbText];
+    // The text can be a stranger's video title, and ImageMagick reads "@path" as
+    // "draw the contents of this file" and "%" as a property of the image.
+    const safeText = thumbText.replace(/[\\@%]/g, "\\$&");
+    const baseArgs = ["-font", fontArg, "-pointsize", "64", "-fill", "white", "-stroke", "black", "-strokewidth", "2", "-gravity", "South", "-annotate", "+0+120", safeText];
     const imArgs = imBin === "magick" ? ["convert", resized, ...baseArgs, final] : [resized, ...baseArgs, final];
     const ir = spawnSync(imBin, imArgs, { env: mediaEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     if (ir.status === 0 && fs.existsSync(final) && fs.statSync(final).size > 0) return final;

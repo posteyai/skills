@@ -9,7 +9,7 @@
 [![Postey](https://img.shields.io/badge/Postey-postey.ai-3B9AF8)](https://postey.ai)
 [![MCP Registry](https://img.shields.io/badge/MCP%20Registry-ai.postey%2Fpostey-6E56CF)](https://registry.modelcontextprotocol.io)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-3.4.0-green.svg)](skills/postey/CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-3.4.1-green.svg)](skills/postey/CHANGELOG.md)
 
 </div>
 
@@ -187,7 +187,7 @@ Whichever install method you use, connect the Postey MCP server at [app.postey.a
 
 Most agents complete OAuth themselves, and then there is nothing to copy. Trigger your agent's MCP login for `postey`.
 
-An agent that cannot open a browser, such as a CI job or a container, cannot finish OAuth at all, because there is no `client_credentials` grant. It needs an **MCP key**, created under **AI & Agents → Advanced** at [app.postey.ai](https://app.postey.ai?settings=agents&section=advanced). The key starts with `mk_`, never expires, and works on every plan including the free one. Set it as `POSTEY_API_KEY` and keep it in a secret manager. Creating one needs a signed-in browser, so a headless run has to stop and ask the user for it.
+An agent that cannot open a browser, such as a CI job or a container, cannot finish OAuth at all, because there is no `client_credentials` grant. It needs an **MCP key**, created under **AI & Agents → Advanced** at [app.postey.ai](https://app.postey.ai?settings=agents&section=advanced). The key starts with `mk_`, never expires, and works on every plan including the free one. Set it as `POSTEY_API_KEY` and keep it in a secret manager. Creating one needs a signed-in browser, so a headless run has to stop and ask the user to create and save it.
 
 An older install may still hold an agent token starting with `pat_`, passed as `POSTEY_AUTH_TOKEN`. The app no longer creates these, and each one expires 90 days after it was minted with no way to mint a replacement. The server still accepts every token already issued, but use an MCP key for anything new.
 
