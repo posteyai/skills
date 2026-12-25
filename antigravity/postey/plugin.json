@@ -1,0 +1,36 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "postey",
+  "displayName": "Postey",
+  "version": "1.0.0",
+  "description": "AI social media manager for Instagram, LinkedIn, TikTok, YouTube, X and more: captions, publishing, comment-to-DM and analytics.",
+  "logo": "assets/icon.png",
+  "suggestedPrompts": [
+    "Write a launch post for X, LinkedIn and Instagram, with a different caption for each",
+    "DM my guide to everyone who comments \"guide\" on my latest Instagram reel",
+    "Show which of my posts did best this month and what to post next"
+  ],
+  "author": {
+    "name": "Postey",
+    "email": "support@postey.ai",
+    "url": "https://postey.ai"
+  },
+  "homepage": "https://postey.ai/mcp",
+  "repository": "https://github.com/posteyai/skills",
+  "license": "MIT",
+  "keywords": [
+    "social-media",
+    "instagram",
+    "linkedin",
+    "tiktok",
+    "youtube",
+    "threads",
+    "bluesky",
+    "x",
+    "facebook",
+    "pinterest",
+    "captions",
+    "comment-to-dm",
+    "mcp"
+  ]
+}
