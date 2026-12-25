@@ -356,12 +356,33 @@ function checkAgainstLimits(limits, mediaPlatform, category, size, pages) {
   return issues;
 }
 
+// fetch() drops Authorization on a cross-origin redirect but forwards X-API-Key and
+// POST bodies, so follow only redirects that stay on the first URL's origin.
+async function sameOriginFetch(url, options = {}) {
+  const { origin } = new URL(url);
+  let next = url;
+  for (let hop = 0; hop < 5; hop++) {
+    const res = await fetch(next, { ...options, redirect: 'manual' });
+    const location = res.headers.get('location');
+    if (![301, 302, 303, 307, 308].includes(res.status) || !location) return res;
+    const target = new URL(location, next);
+    if (target.origin !== origin) {
+      throw Object.assign(
+        new Error('The API redirected to another site; refusing to send your credentials there'),
+        { code: 'CROSS_ORIGIN_REDIRECT', redirectedTo: target.origin },
+      );
+    }
+    if (res.status < 307 && options.method && options.method !== 'GET') return res;
+    next = target.href;
+  }
+  throw new Error('Too many redirects from the API');
+}
+
 // GET /media/limits; null on any failure (old server, network, bad body).
 async function fetchLimits(apiBase, auth) {
   try {
-    const res = await fetch(`${apiBase}/media/limits`, {
+    const res = await sameOriginFetch(`${apiBase}/media/limits`, {
       headers: { [auth.header]: auth.value },
-      redirect: 'error', // X-API-Key would follow a redirect to another site
       signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) return null;
@@ -386,13 +407,13 @@ async function pollUpload(apiBase, auth, uploadId) {
     wait = Math.min(wait * 1.5, base * 3);
     let body = null;
     try {
-      const res = await fetch(`${apiBase}/media/chunked/${uploadId}/status`, {
+      const res = await sameOriginFetch(`${apiBase}/media/chunked/${uploadId}/status`, {
         headers: { [auth.header]: auth.value },
-        redirect: 'error',
         signal: AbortSignal.timeout(30000),
       });
       if (res.ok) body = await res.json();
-    } catch {
+    } catch (e) {
+      if (e.code === 'CROSS_ORIGIN_REDIRECT') throw e;
       body = null; // a missed poll is not a failed upload
     }
     if (!body) continue;
@@ -405,5 +426,5 @@ async function pollUpload(apiBase, auth, uploadId) {
 
 module.exports = {
   validateMedia, MIME_TYPES, PLATFORM_MEDIA_CONSTRAINTS,
-  checkMagic, pdfFacts, checkAgainstLimits, fetchLimits, pollUpload,
+  checkMagic, pdfFacts, checkAgainstLimits, fetchLimits, pollUpload, sameOriginFetch,
 };

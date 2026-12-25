@@ -7,11 +7,13 @@ The format is based on Keep a Changelog.
 ## 3.4.1
 
 **Security: your API key stays with Postey.** If the API answered with a redirect to another site, the
-CLI followed it and sent the `X-API-Key` header along. It now stops with an error instead.
+CLI followed it and sent the `X-API-Key` header along. It now stops with an error instead. Sign-in
+requests follow the same rule.
 
 **Security: `video transcribe` refuses more private addresses.** Loopback, link-local and private
 addresses written as IPv6 (such as `[::ffff:169.254.169.254]`), `localhost.`, shared-network
-addresses, and names that resolve to a private address are now refused.
+addresses, and names that resolve to a private address are now refused. Only the URL you pass is
+checked: yt-dlp follows redirects itself, so do not pass it URLs from a source you do not trust.
 
 ## 3.4.0
 

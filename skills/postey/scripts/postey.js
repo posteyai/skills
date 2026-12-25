@@ -16,7 +16,7 @@ const dns = require("dns");
 const { createHash, randomBytes } = require("crypto");
 const { spawn, spawnSync } = require("child_process");
 const {
-  validateMedia, MIME_TYPES, checkMagic, pdfFacts, checkAgainstLimits, fetchLimits, pollUpload,
+  validateMedia, MIME_TYPES, checkMagic, pdfFacts, checkAgainstLimits, fetchLimits, pollUpload, sameOriginFetch,
 } = require("./mediaValidator");
 const { _VIDEO_CAPABLE_PLATFORMS, _VIDEO_CHAR_LIMITS, _which, _detectWhisper, _gcd, _vTruncate, _sanitizeFname, _findVideoFile, _vRun, _buildThumbnail } = require("./videoUtils");
 
@@ -223,7 +223,7 @@ async function refreshAccessToken(refreshToken, clientId) {
     refresh_token: refreshToken,
   });
 
-  const res = await fetch(OAUTH_TOKEN_URL, {
+  const res = await apiFetch(OAUTH_TOKEN_URL, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: body.toString(),
@@ -240,7 +240,7 @@ async function refreshAccessToken(refreshToken, clientId) {
 // Skips registration and returns the override client ID when POSTEY_CLI_CLIENT_ID is set.
 async function registerOAuthClient(redirectUri) {
   if (OAUTH_CLIENT_ID_OVERRIDE) return { client_id: OAUTH_CLIENT_ID_OVERRIDE };
-  const res = await fetch(OAUTH_REGISTER_URL, {
+  const res = await apiFetch(OAUTH_REGISTER_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -401,26 +401,13 @@ async function _parseApiResponseJson(response) {
   try { return text ? JSON.parse(text) : {}; } catch { return { raw: text }; }
 }
 
-const API_ORIGIN = new URL(API_BASE).origin;
-
-// fetch() drops Authorization on a cross-origin redirect but forwards X-API-Key,
-// so follow only redirects that stay on the API's own origin.
-async function apiFetch(url, options = {}) {
-  let next = url;
-  for (let hop = 0; hop < 5; hop++) {
-    const res = await fetch(next, { ...options, redirect: "manual" });
-    const location = res.headers.get("location");
-    if (![301, 302, 303, 307, 308].includes(res.status) || !location) return res;
-    const target = new URL(location, next);
-    if (target.origin !== API_ORIGIN) {
-      error("The API redirected to another site; refusing to send your credentials there", {
-        redirected_to: target.origin,
-      });
-    }
-    if (res.status < 307 && options.method && options.method !== "GET") return res;
-    next = target.href;
+async function apiFetch(url, options) {
+  try {
+    return await sameOriginFetch(url, options);
+  } catch (e) {
+    if (e.code === "CROSS_ORIGIN_REDIRECT") error(e.message, { redirected_to: e.redirectedTo });
+    throw e;
   }
-  return error("Too many redirects from the API");
 }
 
 async function apiRequest(method, endpoint, body = null, opts = {}) {
@@ -781,12 +768,12 @@ for (const [addr, bits] of [
   ["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8],
   ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.168.0.0", 16], ["224.0.0.0", 3],
 ]) PRIVATE_NETS.addSubnet(addr, bits, "ipv4");
-for (const [addr, bits] of [["::", 127], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8]]) {
+for (const [addr, bits] of [["::", 127], ["fc00::", 7], ["fe80::", 10], ["fec0::", 10], ["ff00::", 8]]) {
   PRIVATE_NETS.addSubnet(addr, bits, "ipv6");
 }
 
-// IPv6 forms that carry an IPv4 address: mapped (::ffff:), compatible (::),
-// NAT64 (64:ff9b::) and 6to4 (2002:). Check the address they reach.
+// IPv6 forms that carry an IPv4 address: mapped (::ffff:), translated (::ffff:0:),
+// compatible (::), NAT64 (64:ff9b::, 64:ff9b:1::) and 6to4 (2002:). Check the address they reach.
 function embeddedIpv4(ip) {
   const [head, tail] = new URL(`http://[${ip}]`).hostname.slice(1, -1).split("::");
   const left = head ? head.split(":") : [];
@@ -799,7 +786,8 @@ function embeddedIpv4(ip) {
   if (w[0] === 0x2002) return dotted(w[1], w[2]);
   const zero = (from, to) => w.slice(from, to).every((x) => x === 0);
   if (zero(0, 5) && (w[5] === 0xffff || w[5] === 0)) return dotted(w[6], w[7]);
-  if (w[0] === 0x64 && w[1] === 0xff9b && zero(2, 6)) return dotted(w[6], w[7]);
+  if (zero(0, 4) && w[4] === 0xffff && w[5] === 0) return dotted(w[6], w[7]);
+  if (w[0] === 0x64 && w[1] === 0xff9b && (w[2] === 1 || zero(2, 6))) return dotted(w[6], w[7]);
   return null;
 }
 
@@ -1478,7 +1466,7 @@ async function cmdAuthLogin(args) {
 
   let tokenData;
   try {
-    const tokenRes = await fetch(OAUTH_TOKEN_URL, {
+    const tokenRes = await apiFetch(OAUTH_TOKEN_URL, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: tokenBody.toString(),
