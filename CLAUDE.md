@@ -45,6 +45,8 @@ skills/  (repo: posteyai/skills)
 │   └── postey/                — The Claude directory plugin: markdown only, MCP for everything (see Multi-Skill Conventions)
 ├── hermes/
 │   └── postey/                — The Hermes catalog package (Agent Plugins v1): markdown only, no CLI, own version. NousResearch/hermes-agent plugin-catalog/postey.yaml pins a commit and this subdir
+├── antigravity/
+│   └── postey/                — The Google Antigravity Marketplace plugin: native manifest, mcp_config.json, own version (see Multi-Skill Conventions)
 ├── templates/
 │   └── skill/                 — Starter template for new skills (copy and fill in). Kept out of skills/ so whole-repo installers (Grok, Codex) don't ship it
 └── skills/
@@ -73,10 +75,11 @@ skills/  (repo: posteyai/skills)
 - **Each pack folder is a plain skill folder** — no `.claude-plugin/`, no `.mcp.json`. ClawHub refuses a folder that holds a plugin manifest. A pack's Claude Code plugin is defined entirely by its entry in `.claude-plugin/marketplace.json` (`strict: false`, `dependencies: ["postey"]`). **The hub is the exception:** `skills/postey/` carries `.claude-plugin/plugin.json` and `.mcp.json`, because the Claude directory blocks a submitted plugin folder with no `plugin.json`; its entry is not `strict: false` and carries no `mcpServers`. It also carries `.muse-plugin/plugin.json`, because Muse Code rejects the Claude manifest's http MCP server and reads its own manifest first. ClawHub gets the hub from a staged copy without those three files (RUNBOOK Step 2). `tests/plugin-layout.test.mjs` enforces all of this.
 - **The Claude directory gets `claude-directory/postey/`, not the hub.** Postey is not a Verified organization there, and the directory refuses scripts, `allowed-tools` beyond Read/Grep/Glob/LS, and frontmatter keys outside its list from anyone else. That folder ships only markdown, JSON and the icon, does everything through the MCP server, and has its own version. Its `references/` are byte-identical copies of the hub's craft references: edit the hub, then copy. `tests/claude-directory-plugin.test.mjs` enforces all of this.
 - **The Hermes catalog gets `hermes/postey/`, not the hub.** Its admission scan refuses the CLI's own credential storage and shell examples, so the folder ships only markdown and JSON and does everything through the MCP server. Its skill is a copy of `claude-directory/postey/skills/postey/` with its own version line and "Hermes" for "Claude": edit there, then copy. `tests/hermes-package.test.mjs` enforces this.
+- **The Antigravity Marketplace gets `antigravity/postey/`, not the hub.** Antigravity reads servers only from `mcp_config.json` (`serverUrl`) in a native plugin. Its skill is a copy of `claude-directory/postey/skills/postey/` with its own version line and "Antigravity" for "Claude": edit there, then copy. `tests/antigravity-package.test.mjs` enforces this. Check it with `agy plugin validate --strict antigravity/postey`.
 - **Shared dev tooling** lives in `scripts/` at the repo root (CI checks only, never runtime code).
 - **Git tags** use the format `skills/{name}/vX.Y.Z` (e.g. `skills/postey/v1.2.0`).
 - **Version must be consistent** across every place `scripts/set-version.mjs` writes (see "When Editing the Skill or CLI"). The CI `check-versions.js` script enforces this.
-- **To add a new skill**: copy `templates/skill/` to `skills/<new-name>/`, fill in the SKILL.md, add a `plugins` entry (copy a pack's entry: `strict: false` plus `dependencies`) in `.claude-plugin/marketplace.json`, and add a row to `skills/REGISTRY.md`.
+- **To add a new skill**: copy `templates/skill/` to `skills/<new-name>/`, rename `SKILL.template.md` to `SKILL.md` and fill it in, add a `plugins` entry (copy a pack's entry: `strict: false` plus `dependencies`) in `.claude-plugin/marketplace.json`, and add a row to `skills/REGISTRY.md`.
 
 ## CLI Architecture (`skills/postey/scripts/postey.js`)
 
@@ -221,7 +224,7 @@ When creating a skill that has an MCP server counterpart:
 4. List all MCP prompts in `mcp-tools.prompts:` (prompt names, no prefix)
 5. Add `routing:` block with machine-readable routing rules
 6. Set `MCP_TOOLS_DIR` in CI workflow env to enable drift detection
-7. Copy `templates/skill/SKILL.md` for the scaffold (it includes the commented sections)
+7. Copy `templates/skill/SKILL.template.md` to `SKILL.md` for the scaffold (it includes the commented sections)
 
 ## Adding a New MCP Tool
 
@@ -254,7 +257,7 @@ When adding a prompt to `postey-backend/app/core/mcp/prompts.py`:
 
 ## Adding a New Skill
 
-1. Copy `templates/skill/` to `skills/<new-name>/`.
+1. Copy `templates/skill/` to `skills/<new-name>/` and rename `SKILL.template.md` to `SKILL.md`. The template keeps that name so skill catalogs don't list it.
 2. Fill in `SKILL.md` frontmatter: name, version (start at `1.0.0`), platforms, description,
    `allowed-tools:`, `mcp-tools:` (tools, resources, prompts), and `routing:`.
 3. Add a `plugins` entry in `.claude-plugin/marketplace.json` (name, source, version, author, `strict: false`, `dependencies`). It is the plugin manifest; do not add a `plugin.json` to the skill folder.

@@ -1,7 +1,7 @@
 {
   "name": "postey",
   "version": "3.4.1",
-  "description": "Draft, schedule and publish social posts across X, LinkedIn, Instagram, TikTok, YouTube, Threads, Bluesky, Facebook and Pinterest. Reshape one draft per network against each one's real limits, keep everything a draft until you approve, and hand back a share link.",
+  "description": "AI social media manager for X, LinkedIn, Instagram, TikTok, YouTube, Threads, Bluesky, Facebook and Pinterest. Reshape one draft per network against each one's real limits, keep everything a draft until you approve, and hand back a share link.",
   "author": {
     "name": "Postey",
     "email": "support@postey.ai",
@@ -28,9 +28,10 @@
     "youtube"
   ],
   "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "Postey",
-    "shortDescription": "Write once, publish to nine social networks",
+    "shortDescription": "AI social media manager",
     "longDescription": "Postey turns your agent into a social media manager. Write a post once and it is reshaped for each network against that network's real character limits, hashtag conventions and format \u2014 never one caption pasted nine times. Everything stays a draft until you say publish, and scheduling counts as publishing, so nothing goes out without your approval. Reads your connected accounts rather than assuming them, and every task ends with a share link you can send to a reviewer.",
     "developerName": "Postey",
     "category": "Productivity",
@@ -41,10 +42,14 @@
     "websiteURL": "https://postey.ai",
     "defaultPrompt": [
       "Draft a post about this and show me a version for each of my platforms",
-      "What should I post today?",
       "Turn this video into a reel caption for Instagram and TikTok",
       "What's scheduled this week, and did last week's posts actually go out?"
     ],
-    "brandColor": "#0a0a0a"
+    "brandColor": "#0a0a0a",
+    "logo": "./skills/postey/assets/icon.png",
+    "composerIcon": "./skills/postey/assets/icon.png",
+    "supportURL": "https://postey.ai/contact",
+    "privacyPolicyURL": "https://postey.ai/policies/privacy",
+    "termsOfServiceURL": "https://postey.ai/policies/terms"
   }
 }
