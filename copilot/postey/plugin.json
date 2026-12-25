@@ -1,0 +1,26 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "postey",
+  "version": "1.0.0",
+  "description": "AI social media manager for GitHub Copilot. Write one caption per network for X, LinkedIn, Instagram, TikTok, YouTube, Threads, Bluesky, Facebook and Pinterest, then publish or schedule after you approve. Also replies to comments, sends DMs to people who comment, sells from your own Store page and reports post analytics. Uses Postey's hosted MCP server with OAuth sign-in and one skill.",
+  "author": {
+    "name": "Postey",
+    "email": "support@postey.ai",
+    "url": "https://postey.ai"
+  },
+  "homepage": "https://postey.ai/mcp",
+  "repository": "https://github.com/posteyai/skills",
+  "license": "MIT",
+  "keywords": [
+    "social-media",
+    "instagram",
+    "linkedin",
+    "tiktok",
+    "youtube",
+    "threads",
+    "bluesky",
+    "captions",
+    "comment-to-dm",
+    "mcp"
+  ]
+}

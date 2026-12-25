@@ -9,7 +9,7 @@
 [![Postey](https://img.shields.io/badge/Postey-postey.ai-3B9AF8)](https://postey.ai)
 [![MCP Registry](https://img.shields.io/badge/MCP%20Registry-ai.postey%2Fpostey-6E56CF)](https://registry.modelcontextprotocol.io)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-3.4.0-green.svg)]()
+[![Version](https://img.shields.io/badge/version-3.4.0-green.svg)](skills/postey/CHANGELOG.md)
 
 </div>
 
@@ -153,6 +153,14 @@ All three flags matter. `-a` and `-y` stop the CLI prompting for scope, agent an
 Clone this repository and copy `skills/postey/` into the directory your agent reads. That is `.claude/skills/` for Claude Code and `.agents/skills/` for roughly eighteen others, including Cursor, Codex, Gemini CLI, Copilot and opencode. Claude Code does not read `.agents/skills/`.
 
 </details>
+
+### GitHub Copilot
+
+```bash
+copilot plugin install posteyai/skills:copilot/postey
+```
+
+This installs a markdown-only skill and the hosted MCP server. In a Copilot session, run `/mcp auth postey` to sign in to Postey.
 
 ### Muse Code
 

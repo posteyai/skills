@@ -3,7 +3,7 @@
   "name": "postey",
   "displayName": "Postey",
   "version": "3.4.0",
-  "description": "Draft, schedule and publish social posts across X, LinkedIn, Instagram, TikTok, YouTube, Threads, Bluesky, Facebook and Pinterest through Postey's hosted MCP server. One draft per network against each one's real limits; nothing publishes until you approve.",
+  "description": "AI social media manager. Write, publish and schedule posts on X, LinkedIn, Instagram, TikTok, YouTube, Threads, Bluesky, Facebook and Pinterest through Postey's hosted MCP server. One draft per network against each one's real limits; nothing publishes until you approve.",
   "compat": {
     "source": "native",
     "manifestDir": ".muse-plugin"
