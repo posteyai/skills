@@ -13,18 +13,28 @@ requests follow the same rule.
 **Security: a downloaded project can no longer run commands or supply a login.** `video transcribe`
 started yt-dlp in the current folder, and yt-dlp obeys a `yt-dlp.conf` it finds there, including
 commands. It now starts in an empty folder. A `.postey/config.json` that gave its folder as `.` was
-trusted wherever it was copied. It must now name the exact folder, which `setup` writes for you.
+trusted wherever it was copied. It must now name the exact folder, which `setup` writes for you. A
+planted `.numba_config.yaml` can no longer make Whisper overwrite one of your files.
+
+**Security: `setup --location local` stops where your key could leak.** It refuses a project where
+`.postey`, `.postey/config.json` or `.gitignore` is a symbolic link, or where git tracks the config.
+Following a link could save your login in the project, and a tracked config would be committed with
+your key in it.
 
 **Security: video downloads only reach public addresses.** `video transcribe`, and the cover step of
 `video post`, refuse loopback, link-local and private addresses in every form (such as
-`[::ffff:169.254.169.254]`), names that resolve to one, and redirects to one. If you set your own
-proxy (`HTTPS_PROXY`), your proxy is used and only the URL you pass is checked.
+`[::ffff:169.254.169.254]`), names that resolve to one, redirects to one, and links to one inside a
+page or playlist. Live streams and `rtmp://` or `rtsp://` links no longer download. If you set your
+own proxy (`HTTPS_PROXY`, `HTTP_PROXY` or `ALL_PROXY`), every download uses it and only the URL you
+pass is checked. ffmpeg cannot use a SOCKS proxy, so with one the cover step connects directly, to
+public addresses only.
 
 **Security: a video's title can no longer put a local file in its thumbnail.** ImageMagick reads text
 that starts with `@` as the name of a file to draw.
 
 **MCP keys stay out of the chat.** The setup guide asked you to send a new key back to the agent. It
-now asks you to save it as `POSTEY_API_KEY` where the agent runs.
+now asks you to save it as `POSTEY_API_KEY` where the agent runs, and lists how each client refers to
+that variable, so the key is not written into a config file.
 
 **`auth:login --local` is gone.** It saved the login where nothing read it, so the CLI kept using your
 other login. If you ran it, delete the `oauth` entry from `./.postey/config.json`. For a project's

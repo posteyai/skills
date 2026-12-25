@@ -236,7 +236,8 @@ silently. Use the row for your client.
 
 Zed takes a remote entry under `context_servers`: a `url`, and no command. With no
 `Authorization` header set, it runs the standard MCP OAuth flow and asks the user to
-sign in, which is what track A wants. Track C has no browser, so it sets the header:
+sign in, which is what track A wants. Track C has no browser, so it sets the header. Zed
+does not expand variables, so the user replaces `<the key>` in the file themselves:
 
 ```json
 "context_servers": {
@@ -275,9 +276,12 @@ service and cannot reach a browser:
 ```
 hermes config set mcp_servers.postey.url https://mcp.postey.ai/mcp
 hermes config set mcp_servers.postey.auth none
-hermes config set mcp_servers.postey.headers.X-API-Key "$POSTEY_API_KEY"
+hermes config set mcp_servers.postey.headers.X-API-Key '${POSTEY_API_KEY}'
 hermes config set mcp_servers.postey.skip_preflight true
 ```
+
+Keep the single quotes. They store a reference instead of the key. Hermes fills it in from
+`~/.hermes/.env`, where the user saves the key in Step 3.
 
 Track A, a Hermes you drive yourself and that can open a browser:
 
@@ -307,8 +311,8 @@ an older deployment, so it stays in the list. No `hermes mcp add` option writes 
 which is why these calls are the only path. To undo one, use `hermes config unset`.
 `hermes config delete` exits 2.
 
-Confirm the result with `hermes config get mcp_servers.postey`. It prints `url`, `auth` and
-`skip_preflight`.
+Confirm the result with `hermes config get mcp_servers.postey`. It prints `url`, `auth`,
+`skip_preflight` and, on track C, `headers`.
 
 **Verify:** run your agent's MCP list command. In Claude Code that is
 `claude mcp list`. Confirm that `postey` appears. A new server that reports
@@ -374,19 +378,41 @@ allowed.
 3. Name it, then pick what it may do. **Read only** is enough to finish this setup;
    **Publishing** is what a posting agent needs
 4. Choose **Create API Key**, then save the key as `POSTEY_API_KEY` in the environment or
-   secret store that you run with
+   secret store that you run with. For Hermes, that is `~/.hermes/.env`
 
 Send them that whole address. `?settings=api` opens Integrations instead, where the
 general-purpose API keys live, and those are plan-gated.
 
 Ask them not to paste the key into this chat, where it would stay in the history. You do
-not need to see it. Refer to it as `$POSTEY_API_KEY` in a command, and send it as a header:
+not need to see it. If you were already running, restart first, because a running process
+does not receive a variable that is saved later. Then check for it without printing it.
+Hermes reads its own file, so run `hermes mcp test postey` there instead.
+
+```
+[ -n "$POSTEY_API_KEY" ] && echo set
+```
+
+Send it as the `X-API-Key` header. Put a reference in the config, not the key:
 
 ```json
 { "headers": { "X-API-Key": "${POSTEY_API_KEY}" } }
 ```
 
-A client that does not expand variables in its config needs the user to put the value there.
+Clients write the reference differently. One in the wrong form goes out as plain text, and
+the server answers `401`.
+
+| Client | How to refer to the key |
+|---|---|
+| Claude Code, Gemini CLI, Amp, Hermes Agent | `${POSTEY_API_KEY}` |
+| Kiro | `${POSTEY_API_KEY}`, once the user approves the variable in Kiro |
+| Goose | `${POSTEY_API_KEY}`, with `POSTEY_API_KEY` also listed under `env_keys` |
+| Cursor, Windsurf, VS Code, Cline, Roo Code | `${env:POSTEY_API_KEY}` |
+| opencode | `{env:POSTEY_API_KEY}` |
+| Codex CLI | No `headers`. Add `env_http_headers = { "X-API-Key" = "POSTEY_API_KEY" }` to the server entry |
+| Zed, and any client not listed | The user puts the key in the file themselves |
+
+In a shell command, put the reference in single quotes. Otherwise the shell fills in the
+key, and it ends up in your output.
 
 Never write the key into a file that a repository tracks. A container or a
 continuous-integration job should inject it as a secret, the same way as any other.
@@ -548,8 +574,8 @@ a skill command to reach an effect the server already provides. See
 | `Invalid agents: hermes` | The identifier is wrong | Use `hermes-agent` |
 | The skill installs but the tools are missing | Step 2 is incomplete | Redo Step 2, then Step 8 |
 | A skill command reports `Unknown command` | The server owns that effect | Use the server tool the error names, or read `CHANGELOG.md` |
-| `API key not found` | The skill's own tool has no credential | Track C: export `POSTEY_API_KEY`. Track A: do Step 5 |
-| `setup` waits and never returns | It prompts on stdin, and nothing is answering | Re-run with `--key <the key>`; never run bare `setup` unattended |
+| `API key not found` | The skill's own tool has no credential | Track C: the user saves the key as `POSTEY_API_KEY`, as in Step 3. Track A: do Step 5 |
+| `setup` waits and never returns | It prompts on stdin, and nothing is answering | Never run bare `setup` unattended. The tool reads `POSTEY_API_KEY`, so it needs no `setup` |
 
 ---
 
@@ -743,6 +769,7 @@ that agent is connected, and says nothing about you.
 | Symptom | Cause | Fix |
 |---|---|---|
 | `401` or `unauthorized` | Step 3 is incomplete, or the credential is wrong | Redo Step 3 |
+| `401`, and the config refers to `POSTEY_API_KEY` | Your client does not expand that form, or it started before the key was saved | Use your client's form from the table in Step 3, then restart it |
 | `402` | The plan does not carry the feature that call needs | Not a credential fault. An MCP key connects on every plan. See Step 3 |
 | `405` | The client fell back to SSE | Set the streamable HTTP transport. See Step 2 |
 | `ready` is `false` | The account can publish nowhere | Read `blockers` and run the call each one names |

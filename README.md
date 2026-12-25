@@ -178,7 +178,7 @@ Whichever install method you use, connect the Postey MCP server at [app.postey.a
 
 Most agents complete OAuth themselves, and then there is nothing to copy. Trigger your agent's MCP login for `postey`.
 
-An agent that cannot open a browser, such as a CI job or a container, cannot finish OAuth at all, because there is no `client_credentials` grant. It needs an **MCP key**, created under **AI & Agents → Advanced** at [app.postey.ai](https://app.postey.ai?settings=agents&section=advanced). The key starts with `mk_`, never expires, and works on every plan including the free one. Set it as `POSTEY_API_KEY` and keep it in a secret manager. Creating one needs a signed-in browser, so a headless run has to stop and ask the user for it.
+An agent that cannot open a browser, such as a CI job or a container, cannot finish OAuth at all, because there is no `client_credentials` grant. It needs an **MCP key**, created under **AI & Agents → Advanced** at [app.postey.ai](https://app.postey.ai?settings=agents&section=advanced). The key starts with `mk_`, never expires, and works on every plan including the free one. Set it as `POSTEY_API_KEY` and keep it in a secret manager. Creating one needs a signed-in browser, so a headless run has to stop and ask the user to create and save it.
 
 An older install may still hold an agent token starting with `pat_`, passed as `POSTEY_AUTH_TOKEN`. The app no longer creates these, and each one expires 90 days after it was minted with no way to mint a replacement. The server still accepts every token already issued, but use an MCP key for anything new.
 

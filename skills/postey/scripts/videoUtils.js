@@ -16,7 +16,9 @@ function mediaEnv() {
     POSTEY_API_KEY, POSTEY_AUTH_TOKEN, // eslint-disable-line no-unused-vars
     ...rest
   } = process.env;
-  return rest;
+  // Whisper loads numba, which obeys a .numba_config.yaml in the current folder. Its
+  // chrome_trace setting names a file to overwrite; the environment outranks it.
+  return { ...rest, NUMBA_CHROME_TRACE: "" };
 }
 
 const fs = require("fs");

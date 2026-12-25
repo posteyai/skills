@@ -1,4 +1,4 @@
-const { test } = require('node:test');
+const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const dns = require('node:dns');
@@ -11,16 +11,26 @@ const { spawn } = require('node:child_process');
 const CLI = path.join(__dirname, '..', 'skills', 'postey', 'scripts', 'postey.js');
 const { isPrivateAddress, publicOnlyProxy } = require(CLI);
 
+const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'postey-net-'));
+after(() => fs.rmSync(ROOT, { recursive: true, force: true }));
+const tempDir = () => fs.mkdtempSync(path.join(ROOT, 'd-'));
+
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+
 function run(args, env = {}) {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'postey-net-'));
-  return new Promise((resolve) => {
+  const home = tempDir();
+  return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [CLI, ...args], {
       cwd: home,
       env: { PATH: '', HOME: home, POSTEY_API_KEY: 'mk_dummy', ...env },
+      timeout: 60_000,
     });
     let stdout = '';
     child.stdout.on('data', (d) => (stdout += d));
-    child.on('close', (code) => resolve({ code, body: JSON.parse(stdout) }));
+    child.on('close', (code, signal) => (signal
+      ? reject(new Error(`stopped by ${signal}: ${args.join(' ')}`))
+      : resolve({ code, body: JSON.parse(stdout) })));
   });
 }
 
@@ -122,70 +132,103 @@ test('the download proxy passes public sites and refuses private addresses, howe
 
 // Stand-ins for yt-dlp and ffmpeg that record how they were started.
 function fakeTools(names) {
-  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'postey-bin-'));
+  const bin = tempDir();
   const log = path.join(bin, 'log');
-  for (const name of names) {
-    fs.writeFileSync(path.join(bin, name), `#!${process.execPath}
-const { http_proxy, https_proxy, no_proxy, HTTPS_PROXY, POSTEY_API_KEY } = process.env;
+  const recorder = path.join(bin, 'record.js');
+  fs.writeFileSync(recorder, `
+const [name, ...args] = process.argv.slice(2);
+const proxies = Object.fromEntries(Object.entries(process.env).filter(([k]) => /_proxy$/i.test(k)));
 require('fs').appendFileSync(${JSON.stringify(log)}, JSON.stringify({
-  name: ${JSON.stringify(name)}, cwd: process.cwd(), files: require('fs').readdirSync('.'), args: process.argv.slice(2),
-  http_proxy, https_proxy, no_proxy, HTTPS_PROXY, POSTEY_API_KEY }) + '\\n');
-process.exit(process.argv.includes('--print') ? 0 : 3);
-`, { mode: 0o755 });
+  name, args, proxies, cwd: process.cwd(), files: require('fs').readdirSync('.'),
+  POSTEY_API_KEY: process.env.POSTEY_API_KEY, NUMBA_CHROME_TRACE: process.env.NUMBA_CHROME_TRACE }) + '\\n');
+process.exit(args.includes('--print') ? 0 : 3);
+`);
+  for (const name of names) {
+    fs.writeFileSync(path.join(bin, name), `#!/bin/sh\nexec '${process.execPath}' '${recorder}' ${name} "$@"\n`, { mode: 0o755 });
   }
   return { PATH: `${bin}:/usr/bin:/bin`, calls: () => fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) };
 }
 
 const NO_USER_PROXY = { http_proxy: '', https_proxy: '', all_proxy: '', HTTP_PROXY: '', HTTPS_PROXY: '', ALL_PROXY: '' };
+const allThree = (url) => ({ http_proxy: url, https_proxy: url, all_proxy: url });
+const transcribe = (env) => run(['video', 'transcribe', '--input', 'https://8.8.8.8/v.mp4', '--output-dir', 'out'], { ...NO_USER_PROXY, ...env });
+const videoPost = (url, env) =>
+  run(['video', 'post', '--video', url, '--text', 'x', '--platforms', 'INSTAGRAM', '--account-id', '1'], { ...NO_USER_PROXY, ...env });
 
 test('downloads go through the proxy and start outside the project directory', async () => {
   const tools = fakeTools(['yt-dlp', 'ffmpeg', 'whisper']);
-  const args = ['video', 'transcribe', '--input', 'https://8.8.8.8/v.mp4', '--output-dir', 'out'];
-  const { code, body } = await run(args, { ...NO_USER_PROXY, PATH: tools.PATH, no_proxy: '*' });
+  const { code, body } = await transcribe({ PATH: tools.PATH, no_proxy: '*' });
   assert.equal(code, 1);
   assert.match(body.error, /'yt-dlp' exited with code 3/);
   const calls = tools.calls();
   assert.equal(calls.length, 2);
   for (const c of calls) {
-    assert.match(c.http_proxy, /^http:\/\/127\.0\.0\.1:\d+$/);
-    assert.equal(c.https_proxy, c.http_proxy);
-    assert.equal(c.no_proxy, undefined);
+    assert.match(c.proxies.http_proxy, /^http:\/\/127\.0\.0\.1:\d+$/);
+    // all_proxy covers ftp:// links; no_proxy and the capitals would switch the guard off.
+    assert.deepEqual(c.proxies, allThree(c.proxies.http_proxy));
     assert.equal(c.POSTEY_API_KEY, undefined);
     // yt-dlp runs the yt-dlp.conf it finds here, so nothing may be here.
     assert.deepEqual(c.files, []);
     assert.equal(fs.existsSync(c.cwd), false, 'the temporary directory is removed');
   }
-  const out = calls[1].args[calls[1].args.indexOf('-o') + 1];
-  assert.ok(path.isAbsolute(out) && path.basename(path.dirname(out)) === 'out', out);
+  const { args } = calls[1];
+  const option = (flag) => args[args.indexOf(flag) + 1];
+  assert.ok(path.isAbsolute(option('-o')) && path.basename(path.dirname(option('-o'))) === 'out', option('-o'));
+  // A playlist can name tcp:// addresses, and rtmp:// links start another program: neither uses the proxy.
+  assert.equal(option('--downloader-args'), 'ffmpeg_i:-protocol_whitelist file');
+  assert.match(option('-f'), /\)\[protocol~='\^\(http\|m3u8\|ism\)'\]$/);
 });
 
-test('a proxy the user set is left in charge', async () => {
-  const tools = fakeTools(['yt-dlp', 'ffmpeg', 'whisper']);
-  await run(['video', 'transcribe', '--input', 'https://8.8.8.8/v.mp4'], {
-    ...NO_USER_PROXY, PATH: tools.PATH, HTTPS_PROXY: 'http://proxy.corp:3128',
-  });
-  for (const c of tools.calls()) {
-    assert.equal(c.HTTPS_PROXY, 'http://proxy.corp:3128');
-    assert.ok(!c.http_proxy && !c.https_proxy);
+test('a proxy the user set is used by every tool that supports it', async () => {
+  for (const name of ['HTTPS_PROXY', 'http_proxy', 'ALL_PROXY']) {
+    const tools = fakeTools(['yt-dlp', 'ffmpeg', 'whisper']);
+    await transcribe({ PATH: tools.PATH, [name]: 'http://proxy.corp:3128' });
+    await videoPost('https://8.8.8.8/v.mp4', { PATH: tools.PATH, [name]: 'proxy.corp:3128' });
+    const calls = tools.calls();
+    assert.deepEqual(calls.map((c) => c.name), ['yt-dlp', 'yt-dlp', 'ffmpeg']);
+    for (const { proxies: { http_proxy, https_proxy, all_proxy } } of calls) {
+      assert.deepEqual({ http_proxy, https_proxy, all_proxy }, allThree('http://proxy.corp:3128'), name);
+    }
   }
+});
+
+test('ffmpeg keeps the guard when the user has a SOCKS proxy, which it cannot use', async () => {
+  const tools = fakeTools(['yt-dlp', 'ffmpeg', 'whisper']);
+  const ALL_PROXY = 'socks5://proxy.corp:1080';
+  await transcribe({ PATH: tools.PATH, ALL_PROXY });
+  await videoPost('https://8.8.8.8/v.mp4', { PATH: tools.PATH, ALL_PROXY });
+  const [ytDlp, , ffmpeg] = tools.calls();
+  assert.equal(ytDlp.proxies.https_proxy, ALL_PROXY);
+  assert.match(ffmpeg.proxies.http_proxy, /^http:\/\/127\.0\.0\.1:\d+$/);
+  assert.equal(ffmpeg.proxies.ALL_PROXY, undefined);
 });
 
 test('video post checks the URL it takes a cover from', async () => {
   const tools = fakeTools(['ffmpeg']);
-  const post = (url) => run(['video', 'post', '--video', url, '--text', 'x', '--platforms', 'INSTAGRAM', '--account-id', '1'],
-    { ...NO_USER_PROXY, PATH: tools.PATH });
-  const refused = await post('https://169.254.169.254/v.mp4');
+  const refused = await videoPost('https://169.254.169.254/v.mp4', { PATH: tools.PATH });
   assert.equal(refused.code, 1);
   assert.match(refused.body.error, /private, loopback or link-local/);
-  await post('https://8.8.8.8/v.mp4');
+  await videoPost('https://8.8.8.8/v.mp4', { PATH: tools.PATH });
   const calls = tools.calls();
   assert.equal(calls.length, 1, 'ffmpeg must not run for the private URL');
-  assert.match(calls[0].http_proxy, /^http:\/\/127\.0\.0\.1:\d+$/);
+  assert.match(calls[0].proxies.http_proxy, /^http:\/\/127\.0\.0\.1:\d+$/);
+  // Before -i, so that it applies to the input: no playlist format may be read.
+  const [flag, formats] = calls[0].args;
+  assert.equal(flag, '-format_whitelist');
+  assert.doesNotMatch(formats, /hls|dash|concat|sdp|rtsp/);
+});
+
+test('whisper ignores a trace file named by a downloaded project', async () => {
+  const tools = fakeTools(['ffmpeg', 'whisper']);
+  const file = path.join(tempDir(), 'v.mp4');
+  fs.writeFileSync(file, 'x');
+  await run(['video', 'transcribe', '--input', file], { PATH: tools.PATH });
+  assert.equal(tools.calls().at(-1).NUMBA_CHROME_TRACE, '');
 });
 
 test('a video title cannot make ImageMagick read a file', () => {
   const { _buildThumbnail } = require('../skills/postey/scripts/videoUtils.js');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'postey-im-'));
+  const dir = tempDir();
   const args = path.join(dir, 'args');
   fs.writeFileSync(path.join(dir, 'ffmpeg'), '#!/bin/sh\nfor a; do out=$last; last=$a; done\necho x > "$out"\n', { mode: 0o755 });
   fs.writeFileSync(path.join(dir, 'magick'), `#!/bin/sh\nprintf '%s\\n' "$@" > '${args}'\nfor a; do last=$a; done\necho x > "$last"\n`, { mode: 0o755 });
@@ -210,9 +253,8 @@ test('media:upload never sends the API key to another origin', async () => {
     res.writeHead(307, { location: `${b.origin}/steal` });
     res.end();
   });
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'postey-net-')), 'x.png');
-  fs.writeFileSync(file, Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
+  const file = path.join(tempDir(), 'x.png');
+  fs.writeFileSync(file, PNG);
   try {
     const { code, body } = await run(['media:upload', '--file', file, '--platform', 'X'], { POSTEY_API_BASE: a.origin });
     assert.equal(code, 1);
@@ -229,7 +271,7 @@ test('a bad POSTEY_API_BASE does not stop commands that make no request', async 
   assert.equal(code, 0);
 });
 
-test('upload polling follows a same-origin redirect and refuses a cross-origin one', async () => {
+test('upload polling follows a same-origin redirect and refuses a cross-origin one', { timeout: 10_000 }, async () => {
   const { pollUpload } = require('../skills/postey/scripts/mediaValidator.js');
   const other = [];
   const b = await listen((req, res) => { other.push(req.headers); res.end('{}'); });
@@ -259,14 +301,14 @@ test('an OAuth refresh token is never sent to another origin', async () => {
     res.writeHead(307, { location: `${b.origin}/steal` });
     res.end();
   });
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'postey-net-'));
+  const home = tempDir();
   const dir = path.join(home, '.config', 'postey');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({
     oauth: { access_token: 'x', refresh_token: 'r', client_id: 'c', expires_at: 1 },
   }), { mode: 0o600 });
   const file = path.join(home, 'x.png');
-  fs.writeFileSync(file, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
+  fs.writeFileSync(file, PNG);
   try {
     const { body } = await run(['media:upload', '--file', file, '--platform', 'X'], {
       HOME: home, POSTEY_API_KEY: '', POSTEY_API_BASE: a.origin, POSTEY_OAUTH_TOKEN_URL: `${a.origin}/token`,
@@ -277,4 +319,10 @@ test('an OAuth refresh token is never sent to another origin', async () => {
     a.server.close();
     b.server.close();
   }
+});
+
+test('every request to the API or the sign-in server goes through the redirect check', () => {
+  const direct = fs.readFileSync(CLI, 'utf8').split('\n').filter((l) => /(^|[^\w.])fetch\(/.test(l));
+  assert.equal(direct.length, 1, direct.join('\n'));
+  assert.match(direct[0], /part\.upload_url/, 'the one plain fetch sends a file chunk, with no credential, to storage');
 });

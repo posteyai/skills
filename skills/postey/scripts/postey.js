@@ -20,6 +20,10 @@ const {
 } = require("./mediaValidator");
 const { _VIDEO_CAPABLE_PLATFORMS, _VIDEO_CHAR_LIMITS, _which, _detectWhisper, _gcd, _vTruncate, _sanitizeFname, _findVideoFile, _vRun, _buildThumbnail } = require("./videoUtils");
 
+// Windows looks for a program in the current folder before PATH, so a downloaded
+// project could stand in for git or ffmpeg.
+process.env.NoDefaultCurrentDirectoryInExePath = "1";
+
 // Allow overriding API base for tests / self-hosted mocks.
 const API_BASE = process.env.POSTEY_API_BASE || "https://srvr.postey.ai/v1";
 const GLOBAL_CONFIG_DIR = path.join(os.homedir(), ".config", "postey");
@@ -640,7 +644,7 @@ async function _handlePost(argv) {
     try {
       const ffArgs = ["-ss", String(argv.coverTime), "-i", argv.video, "-vframes", "1", "-q:v", "2", thumbOut, "-y"];
       const ff = isUrl
-        ? await _runOnline("ffmpeg", ffArgs)
+        ? await _runOnline("ffmpeg", ["-format_whitelist", VIDEO_FILE_FORMATS, ...ffArgs])
         : spawnSync("ffmpeg", ffArgs, { env: mediaEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
       if (ff.status === 0 && fs.existsSync(thumbOut)) {
         process.stderr.write("[video:post] uploading cover thumbnail...\n");
@@ -896,16 +900,25 @@ async function publicOnlyProxy() {
   return { url: `http://127.0.0.1:${server.address().port}`, close };
 }
 
+// A playlist can name tcp:// addresses, which ffmpeg opens without the proxy. So
+// ffmpeg gets plain video files only, and when yt-dlp hands it a stream, no network.
+const VIDEO_FILE_FORMATS = "mov,matroska,avi,flv,asf,mpegts";
+const YT_DLP_ARGS = [
+  "--downloader-args", "ffmpeg_i:-protocol_whitelist file",
+  // The filter leaves out rtmp:// and rtsp:// links, which yt-dlp gives to other programs.
+  "-f", "(bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best)[protocol~='^(http|m3u8|ism)']",
+];
+
 // Runs a tool that fetches a URL we were given.
 async function _runOnline(cmd, args) {
   const env = mediaEnv();
-  // A proxy the user set stays in charge: their network may need it.
-  const ownProxy = Object.keys(env).some((k) => /^(all|https?)_proxy$/i.test(k) && env[k]);
-  const proxy = ownProxy ? null : await publicOnlyProxy();
-  if (proxy) {
-    for (const k of Object.keys(env)) if (/^no_proxy$/i.test(k)) delete env[k];
-    env.http_proxy = env.https_proxy = proxy.url;
-  }
+  // A proxy the user set stays in charge: their network may need it. ffmpeg reads only
+  // http_proxy, and only an http:// address there, so a SOCKS proxy is no use to it.
+  let own = ["https_proxy", "all_proxy", "http_proxy"].flatMap((k) => [env[k], env[k.toUpperCase()]]).find(Boolean);
+  if (own && !own.includes("://")) own = `http://${own}`;
+  const proxy = own && (cmd !== "ffmpeg" || own.startsWith("http://")) ? null : await publicOnlyProxy();
+  if (proxy) for (const k of Object.keys(env)) if (/_proxy$/i.test(k)) delete env[k];
+  env.http_proxy = env.https_proxy = env.all_proxy = proxy?.url || own;
   // yt-dlp runs the yt-dlp.conf of the current directory, commands included, so
   // it must not start in a project that somebody else wrote.
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "postey_run_"));
@@ -950,7 +963,7 @@ async function _handleTranscribe(argv) {
     const tr = await _runOnline("yt-dlp", ["--print", "%(title)s", "--no-download", input]);
     videoTitle = (tr.status === 0 && tr.stdout) ? tr.stdout.trim().split("\n")[0] : "";
     if (process.stderr.isTTY) process.stderr.write(`Downloading: ${input}\n`);
-    const dl = await _runOnline("yt-dlp", ["-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best", "--merge-output-format", "mp4", "-o", path.resolve(tmpDir, _sanitizeFname(videoTitle) + ".%(ext)s"), input]);
+    const dl = await _runOnline("yt-dlp", [...YT_DLP_ARGS, "--merge-output-format", "mp4", "-o", path.resolve(tmpDir, _sanitizeFname(videoTitle) + ".%(ext)s"), input]);
     if (dl.status !== 0) error(`'yt-dlp' exited with code ${dl.status}`, { stderr: redactUrls(dl.stderr).slice(0, 500) });
     videoFile = _findVideoFile(tmpDir);
   }
@@ -1678,7 +1691,7 @@ async function _promptApiKey(parsed, isNonInteractive) {
   // an unattended agent blocks forever instead of failing.
   if (!apiKey && !process.stdin.isTTY) {
     error("--key is required: stdin is not a terminal, so there is nobody to prompt", {
-      actions: ["postey.js setup --key <the key> --location global"],
+      actions: ["Ask the user to save the key as POSTEY_API_KEY where this agent runs. The CLI reads it, so setup is not needed"],
       api_key_url: API_KEY_URL,
     });
   }
@@ -1714,12 +1727,33 @@ async function _resolveLocation(isNonInteractive, parsed) {
   return location;
 }
 
+const gitOnLocalConfig = (...args) =>
+  spawnSync("git", ["-c", "core.fsmonitor=false", ...args, "--", LOCAL_CONFIG_FILE], { stdio: "ignore" }).status;
+
+// A downloaded project can come with these as links to files outside it, or with a
+// .postey/config.json that git tracks and would commit with the key inside.
+function _refuseUnsafeProject() {
+  const link = [LOCAL_CONFIG_DIR, LOCAL_CONFIG_FILE, ".gitignore"]
+    .find((f) => fs.lstatSync(f, { throwIfNoEntry: false })?.isSymbolicLink());
+  if (link) {
+    error(`${link} is a symbolic link, so no key was saved`, { hint: "Remove the link, or run setup with --location global" });
+  }
+  if (gitOnLocalConfig("ls-files", "--error-unmatch") === 0) {
+    error(`Git tracks ${LOCAL_CONFIG_FILE} and would commit your key, so it was not saved`, {
+      hint: `Run 'git rm --cached ${LOCAL_CONFIG_FILE}' first, or run setup with --location global`,
+    });
+  }
+}
+
 async function _setupGitignore(isLocal, isNonInteractive) {
   if (!isLocal) return;
   const gitignorePath = path.join(process.cwd(), ".gitignore");
   if (fs.existsSync(gitignorePath)) {
     const gitignore = fs.readFileSync(gitignorePath, "utf-8");
-    if (!gitignore.includes(".postey/") && !gitignore.includes(".postey\n")) {
+    // In a repository git answers (0 or 1), because a "!.postey/" line undoes the rule.
+    const status = gitOnLocalConfig("check-ignore", "-q");
+    const ignored = status === 0 || (status !== 1 && (gitignore.includes(".postey/") || gitignore.includes(".postey\n")));
+    if (!ignored) {
       if (isNonInteractive) {
         fs.appendFileSync(gitignorePath, "\n# Postey config (contains API key)\n.postey/\n");
         console.error(fmt.success("Added .postey/ to .gitignore"));
@@ -1759,6 +1793,7 @@ async function cmdSetup(args) {
   const location = await _resolveLocation(isNonInteractive, parsed);
   const isLocal = location === "local" || location === "2";
   const configPath = isLocal ? path.join(process.cwd(), LOCAL_CONFIG_FILE) : GLOBAL_CONFIG_FILE;
+  if (isLocal) _refuseUnsafeProject();
 
   const existingConfig = readConfigFile(configPath) || {};
   writeConfig(configPath, {

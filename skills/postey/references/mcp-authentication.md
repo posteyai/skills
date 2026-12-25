@@ -102,13 +102,9 @@ Send that whole address. `?settings=api` opens Integrations instead, where the
 general-purpose API keys live, and those are plan-gated.
 
 Ask them not to paste the key into the chat, where it would stay in the history. You do not
-need to see it. The client reads the variable and sends it as the `X-API-Key` header:
-
-```json
-{ "headers": { "X-API-Key": "${POSTEY_API_KEY}" } }
-```
-
-A client that does not expand variables in its config needs the user to put the value there.
+need to see it. The config holds a reference to the variable, and the client sends the key as
+the `X-API-Key` header. Clients write that reference differently: [`setup.md`](../../../setup.md)
+Step 3 has the table.
 
 `POST /v1/keys` requires a signed-in browser session. MCP OAuth, agent-token and API-key
 callers receive `403`; holding one of those credentials does not authorize key creation.
