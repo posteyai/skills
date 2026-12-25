@@ -79,7 +79,7 @@ skills/  (repo: posteyai/skills)
 - **Shared dev tooling** lives in `scripts/` at the repo root (CI checks only, never runtime code).
 - **Git tags** use the format `skills/{name}/vX.Y.Z` (e.g. `skills/postey/v1.2.0`).
 - **Version must be consistent** across every place `scripts/set-version.mjs` writes (see "When Editing the Skill or CLI"). The CI `check-versions.js` script enforces this.
-- **To add a new skill**: copy `templates/skill/` to `skills/<new-name>/`, fill in the SKILL.md, add a `plugins` entry (copy a pack's entry: `strict: false` plus `dependencies`) in `.claude-plugin/marketplace.json`, and add a row to `skills/REGISTRY.md`.
+- **To add a new skill**: copy `templates/skill/` to `skills/<new-name>/`, rename `SKILL.template.md` to `SKILL.md` and fill it in, add a `plugins` entry (copy a pack's entry: `strict: false` plus `dependencies`) in `.claude-plugin/marketplace.json`, and add a row to `skills/REGISTRY.md`.
 
 ## CLI Architecture (`skills/postey/scripts/postey.js`)
 
@@ -224,7 +224,7 @@ When creating a skill that has an MCP server counterpart:
 4. List all MCP prompts in `mcp-tools.prompts:` (prompt names, no prefix)
 5. Add `routing:` block with machine-readable routing rules
 6. Set `MCP_TOOLS_DIR` in CI workflow env to enable drift detection
-7. Copy `templates/skill/SKILL.md` for the scaffold (it includes the commented sections)
+7. Copy `templates/skill/SKILL.template.md` to `SKILL.md` for the scaffold (it includes the commented sections)
 
 ## Adding a New MCP Tool
 
@@ -257,7 +257,7 @@ When adding a prompt to `postey-backend/app/core/mcp/prompts.py`:
 
 ## Adding a New Skill
 
-1. Copy `templates/skill/` to `skills/<new-name>/`.
+1. Copy `templates/skill/` to `skills/<new-name>/` and rename `SKILL.template.md` to `SKILL.md`. The template keeps that name so skill catalogs don't list it.
 2. Fill in `SKILL.md` frontmatter: name, version (start at `1.0.0`), platforms, description,
    `allowed-tools:`, `mcp-tools:` (tools, resources, prompts), and `routing:`.
 3. Add a `plugins` entry in `.claude-plugin/marketplace.json` (name, source, version, author, `strict: false`, `dependencies`). It is the plugin manifest; do not add a `plugin.json` to the skill folder.

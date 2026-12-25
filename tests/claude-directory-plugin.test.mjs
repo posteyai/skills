@@ -16,7 +16,7 @@ const PLUGIN = path.join(ROOT, 'claude-directory', 'postey');
 const HUB = path.join(ROOT, 'skills', 'postey');
 
 const ALLOWED_EXT = new Set(['.md', '.json', '.yaml', '.yml', '.png', '.txt']);
-// Keys that passed the directory's frontmatter check on quantplay/skills.
+// Keys that passed the directory's frontmatter check.
 const ALLOWED_FRONTMATTER = new Set(['name', 'version', 'description', 'when_to_use']);
 
 const walk = (dir) =>

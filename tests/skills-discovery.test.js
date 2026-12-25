@@ -56,11 +56,17 @@ test('returns an empty array for a missing directory', () => {
 // SKILL.md unless its frontmatter says `metadata: internal: true`.
 const INTERNAL = /^metadata:\s*\n\s+internal:\s*true\s*$/m;
 const fs = require('node:fs');
-const frontmatter = dir =>
-  fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8').match(/^---\s*\n([\s\S]*?)\n---/)[1];
+const frontmatter = (dir, file = 'SKILL.md') =>
+  fs.readFileSync(path.join(dir, file), 'utf8').match(/^---\s*\n([\s\S]*?)\n---/)[1];
 
 test('the template is hidden from npx skills add', () => {
-  assert.match(frontmatter(path.join(__dirname, '..', 'templates', 'skill')), INTERNAL);
+  assert.match(frontmatter(path.join(__dirname, '..', 'templates', 'skill'), 'SKILL.template.md'), INTERNAL);
+});
+
+// SkillsMP lists every SKILL.md in the repo and ignores the internal flag.
+test('no SKILL.md under templates/, so catalogs cannot list the template as a skill', () => {
+  const files = fs.readdirSync(path.join(__dirname, '..', 'templates'), { recursive: true });
+  assert.deepStrictEqual(files.filter(f => path.basename(String(f)) === 'SKILL.md'), []);
 });
 
 test('no real skill is hidden from npx skills add', () => {
