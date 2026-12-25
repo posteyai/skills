@@ -130,25 +130,16 @@ function _resolvedCwd() {
 }
 
 // A local config is only honoured in the directory it was created for.
-// `setup --location local` and `auth:login --local` stamp `scope_path`; a config
-// that arrived by clone, copy or archive carries somebody else's path, and using
-// it would silently authenticate as them and upload to their account.
+// `setup --location local` stamps `scope_path`; a config that arrived by clone,
+// copy or archive carries somebody else's path, and using it would silently
+// authenticate as them and upload to their account.
 function readLocalConfig() {
   const file = LOCAL_CONFIG_PATH();
   const cfg = readConfigFile(file);
   if (!cfg) return null;
-  // realpath both sides: process.cwd() resolves symlinks and a stamped path may
-  // not (/tmp vs /private/tmp on macOS), so a plain string compare rejects a
-  // config that is genuinely this directory's.
-  const real = (d) => {
-    try {
-      return fs.realpathSync(d);
-    } catch {
-      return path.resolve(d);
-    }
-  };
-  const here = real(process.cwd());
-  if (cfg.scope_path && real(cfg.scope_path) === here) return cfg;
+  // Compared as text, never resolved: a committed "." or /proc/self/cwd would
+  // resolve to whatever directory it is read in.
+  if (cfg.scope_path === _resolvedCwd()) return cfg;
   if (process.env.POSTEY_TRUST_LOCAL_CONFIG === "1") return cfg;
   console.error(
     fmt.warn(
@@ -623,6 +614,8 @@ async function _handlePost(argv) {
     return;
   }
 
+  if (isUrl) await assertPublicHttpUrl(argv.video);
+
   // Upload video for video-capable platforms
   let videoUrl = null;
   if (hasVideo) {
@@ -645,7 +638,10 @@ async function _handlePost(argv) {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "postey_vpost_"));
     const thumbOut = path.join(tmpDir, "cover.jpg");
     try {
-      const ff = spawnSync("ffmpeg", ["-ss", String(argv.coverTime), "-i", argv.video, "-vframes", "1", "-q:v", "2", thumbOut, "-y"], { env: mediaEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+      const ffArgs = ["-ss", String(argv.coverTime), "-i", argv.video, "-vframes", "1", "-q:v", "2", thumbOut, "-y"];
+      const ff = isUrl
+        ? await _runOnline("ffmpeg", ffArgs)
+        : spawnSync("ffmpeg", ffArgs, { env: mediaEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
       if (ff.status === 0 && fs.existsSync(thumbOut)) {
         process.stderr.write("[video:post] uploading cover thumbnail...\n");
         const coverResult = _callSelf("media:upload", "--platform", "INSTAGRAM", "--file", thumbOut);
@@ -655,7 +651,7 @@ async function _handlePost(argv) {
         }
       } else {
         process.stderr.write("Warning: ffmpeg cover extraction failed — posting without cover_url\n");
-        if (ff.stderr) process.stderr.write(ff.stderr.slice(0, 500) + "\n");
+        if (ff.stderr) process.stderr.write(redactUrls(ff.stderr).slice(0, 500) + "\n");
       }
     } finally {
       try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
@@ -798,8 +794,8 @@ function isPrivateAddress(ip) {
   return PRIVATE_NETS.check(ip.split("%")[0], "ipv6");
 }
 
-// Checks the URL as given. yt-dlp resolves the name again and follows redirects
-// itself, so this cannot stop a hostile site that changes its answer in between.
+// Refuses a private URL before anything runs. Redirects, and names that change
+// their answer later, are caught by publicOnlyProxy.
 async function assertPublicHttpUrl(raw) {
   let u;
   try {
@@ -824,10 +820,108 @@ async function assertPublicHttpUrl(raw) {
   if (blocked) {
     error("Refusing to fetch a private, loopback or link-local address", {
       host,
-      hint: "video transcribe takes a public video URL or a local file path",
+      hint: "Pass a public video URL or a local file path",
     });
   }
   return u;
+}
+
+// dns.lookup, except that a name with any private address fails. Node connects
+// to what this returns, so the address checked is the address used.
+function lookupPublic(host, options, done) {
+  dns.lookup(host, { ...options, all: true, verbatim: false }, (err, found) => {
+    if (!err && found.some((a) => isPrivateAddress(a.address))) err = new Error("private address");
+    if (err || options.all) return done(err, found);
+    done(null, found[0].address, found[0].family);
+  });
+}
+
+// yt-dlp and ffmpeg resolve names and follow redirects themselves, so they fetch
+// through this proxy, which only connects to public addresses.
+async function publicOnlyProxy() {
+  const target = (url) => {
+    const u = new URL(url);
+    const host = u.hostname.replace(/^\[|\]$/g, "");
+    if (net.isIP(host) && isPrivateAddress(host)) throw new Error("private address");
+    // Node drops an address after 250 ms by default, too short for a distant server.
+    return { host, port: u.port || 80, lookup: lookupPublic, autoSelectFamily: true, autoSelectFamilyAttemptTimeout: 5000 };
+  };
+  const refused = (e) => `Postey refused or could not reach this address (${e.code || e.message})`;
+  const sockets = new Set();
+  const track = (s) => sockets.add(s) && s.on("close", () => sockets.delete(s));
+
+  const server = http.createServer((req, res) => {
+    const fail = (e) => (res.headersSent ? res.destroy() : res.writeHead(502, refused(e)).end());
+    try {
+      const { host, pathname, search } = new URL(req.url);
+      const { connection: _, "proxy-connection": __, "proxy-authorization": ___, ...headers } = req.headers;
+      const upstream = http.request(
+        { ...target(req.url), agent: false, method: req.method, path: pathname + search, headers: { ...headers, host } },
+        (r) => {
+          res.writeHead(r.statusCode, r.headers);
+          r.on("error", fail).pipe(res);
+        },
+      );
+      upstream.on("error", fail).on("socket", track);
+      res.on("close", () => upstream.destroy());
+      req.pipe(upstream);
+    } catch (e) {
+      fail(e);
+    }
+  });
+  server.on("connection", track);
+  server.on("connect", (req, client, head) => {
+    const fail = (e) => client.end(`HTTP/1.1 502 ${refused(e)}\r\n\r\n`);
+    client.on("error", () => client.destroy());
+    try {
+      const upstream = net.connect(target(`http://${req.url}`));
+      track(upstream);
+      upstream.once("error", fail);
+      upstream.once("connect", () => {
+        upstream.off("error", fail).on("error", () => client.destroy());
+        client.write("HTTP/1.1 200 Connection established\r\n\r\n");
+        upstream.write(head);
+        upstream.pipe(client).pipe(upstream);
+      });
+      client.on("close", () => upstream.destroy());
+    } catch (e) {
+      fail(e);
+    }
+  });
+  await new Promise((resolve, reject) => server.on("error", reject).listen(0, "127.0.0.1", resolve));
+  const close = () => {
+    server.close();
+    for (const s of sockets) s.destroy();
+  };
+  return { url: `http://127.0.0.1:${server.address().port}`, close };
+}
+
+// Runs a tool that fetches a URL we were given.
+async function _runOnline(cmd, args) {
+  const env = mediaEnv();
+  // A proxy the user set stays in charge: their network may need it.
+  const ownProxy = Object.keys(env).some((k) => /^(all|https?)_proxy$/i.test(k) && env[k]);
+  const proxy = ownProxy ? null : await publicOnlyProxy();
+  if (proxy) {
+    for (const k of Object.keys(env)) if (/^no_proxy$/i.test(k)) delete env[k];
+    env.http_proxy = env.https_proxy = proxy.url;
+  }
+  // yt-dlp runs the yt-dlp.conf of the current directory, commands included, so
+  // it must not start in a project that somebody else wrote.
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "postey_run_"));
+  try {
+    return await new Promise((resolve) => {
+      const child = spawn(cmd, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+      let stdout = "", stderr = "";
+      child.stdout.setEncoding("utf8").on("data", (d) => { stdout += d; });
+      child.stderr.setEncoding("utf8").on("data", (d) => { stderr += d; });
+      child.on("error", (e) => resolve({ status: null, stdout, stderr: e.message }));
+      child.on("close", (status) => resolve({ status, stdout, stderr }));
+    });
+  } finally {
+    proxy?.close();
+    fs.rmSync(cwd, { recursive: true, force: true });
+  }
 }
 
 async function _handleTranscribe(argv) {
@@ -853,10 +947,11 @@ async function _handleTranscribe(argv) {
     if (process.stderr.isTTY) process.stderr.write(`Using local file: ${videoFile}\n`);
   } else {
     if (process.stderr.isTTY) process.stderr.write(`Fetching metadata: ${input}\n`);
-    const tr = spawnSync("yt-dlp", ["--print", "%(title)s", "--no-download", input], { env: mediaEnv(), encoding: "utf8" });
+    const tr = await _runOnline("yt-dlp", ["--print", "%(title)s", "--no-download", input]);
     videoTitle = (tr.status === 0 && tr.stdout) ? tr.stdout.trim().split("\n")[0] : "";
     if (process.stderr.isTTY) process.stderr.write(`Downloading: ${input}\n`);
-    _vRun("yt-dlp", ["-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best", "--merge-output-format", "mp4", "-o", path.join(tmpDir, _sanitizeFname(videoTitle) + ".%(ext)s"), input]);
+    const dl = await _runOnline("yt-dlp", ["-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best", "--merge-output-format", "mp4", "-o", path.resolve(tmpDir, _sanitizeFname(videoTitle) + ".%(ext)s"), input]);
+    if (dl.status !== 0) error(`'yt-dlp' exited with code ${dl.status}`, { stderr: redactUrls(dl.stderr).slice(0, 500) });
     videoFile = _findVideoFile(tmpDir);
   }
 
@@ -1338,7 +1433,11 @@ function parseTagIds(value) {
 
 async function cmdAuthLogin(args) {
   const parsed = parseArgs(args, { global: "boolean", local: "boolean" });
-  const useLocal = parsed.local === true;
+  if (parsed.local) {
+    error("auth:login --local is no longer supported", {
+      hint: "A login is saved for your user, not for one project. For a project's own credential, run: postey.js setup --key <key> --location local",
+    });
+  }
 
   // 1. Start local callback server on the fixed port
   const server = http.createServer();
@@ -1493,20 +1592,8 @@ async function cmdAuthLogin(args) {
     scope:         tokenData.scope || OAUTH_SCOPES,
   };
 
-  // Honor --local flag; otherwise always global for tokens
-  if (useLocal) {
-    const localPath = LOCAL_CONFIG_PATH();
-    const existing  = readConfigFile(localPath) || {};
-    // scope_path binds this config to the directory it was written for.
-    writeConfig(localPath, { ...existing, scope_path: _resolvedCwd(), oauth: oauthEntry });
-    // This file now holds a refresh token, which outlives the access token.
-    // cmdSetup guarded its API key this way and the OAuth path never did.
-    await _setupGitignore(true, true);
-    console.error(fmt.success(`Tokens saved to ${fmt.dim(localPath)}`));
-  } else {
-    saveOAuthConfig(oauthEntry);
-    console.error(fmt.success(`Tokens saved to ${fmt.dim(GLOBAL_CONFIG_FILE)}`));
-  }
+  saveOAuthConfig(oauthEntry);
+  console.error(fmt.success(`Tokens saved to ${fmt.dim(GLOBAL_CONFIG_FILE)}`));
 
   console.error(fmt.success(`Logged in as ${fmt.bold(sub)}`));
   console.error("");
@@ -2082,4 +2169,4 @@ if (require.main === module) {
   main();
 }
 
-module.exports = { SOCIAL_PLATFORMS, isPrivateAddress };
+module.exports = { SOCIAL_PLATFORMS, isPrivateAddress, publicOnlyProxy };

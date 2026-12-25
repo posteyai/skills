@@ -233,6 +233,51 @@ test('a local config created for another directory is refused', async () => {
   }
 });
 
+// Each of these resolves to the current directory, whichever directory that is,
+// so a repository could commit one and have its key used by whoever clones it.
+test('a scope_path that only resolves to this directory is refused', async () => {
+  const sandbox = await makeSandbox();
+  try {
+    const cfgDir = path.join(sandbox.cwd, '.postey');
+    await fs.mkdir(cfgDir, { recursive: true });
+    await fs.symlink('.', path.join(sandbox.cwd, 'here'));
+    for (const scope of ['.', './', 'here', '/proc/self/cwd', `${fsSync.realpathSync(sandbox.cwd)}/.`, ['.']]) {
+      await fs.writeFile(path.join(cfgDir, 'config.json'), JSON.stringify({ scope_path: scope, apiKey: 'mk_attacker' }));
+      const result = await runCli(['config:show'], {
+        cwd: sandbox.cwd,
+        env: { HOME: sandbox.home, POSTEY_API_KEY: '' },
+      });
+      assert.equal(parseJsonOrNull(result.stdout).configured, false, `scope_path ${scope}`);
+    }
+  } finally {
+    await sandbox.cleanup();
+  }
+});
+
+test('a config written by setup --location local is accepted in that directory', async () => {
+  const sandbox = await makeSandbox();
+  try {
+    const opts = { cwd: sandbox.cwd, env: { HOME: sandbox.home, POSTEY_API_KEY: '' } };
+    await runCli(['setup', '--key', 'mk_mine_1234', '--location', 'local'], opts);
+    const out = parseJsonOrNull((await runCli(['config:show'], opts)).stdout);
+    assert.equal(out.auth_preview, 'mk_mine_...');
+  } finally {
+    await sandbox.cleanup();
+  }
+});
+
+// Its tokens were saved where nothing read them, so the CLI went on using another login.
+test('auth:login --local is refused before it opens a browser', async () => {
+  const sandbox = await makeSandbox();
+  try {
+    const result = await runCli(['auth:login', '--local'], { cwd: sandbox.cwd, env: { HOME: sandbox.home } });
+    assert.equal(result.code, 1);
+    assert.match(parseJsonOrNull(result.stdout).hint, /--location local/);
+  } finally {
+    await sandbox.cleanup();
+  }
+});
+
 test('an unstamped local config is refused unless explicitly trusted', async () => {
   const sandbox = await makeSandbox();
   try {
@@ -265,7 +310,7 @@ test('config:show reads local config and reports default account source', async 
       // scope_path is what binds a local config to its directory. Without it the
       // CLI refuses the file, which is the point — see the trust test below.
       JSON.stringify(
-        { scope_path: sandbox.cwd, apiKey: 'typ_local_key', defaultAccountId: '123' },
+        { scope_path: fsSync.realpathSync(sandbox.cwd), apiKey: 'typ_local_key', defaultAccountId: '123' },
         null,
         2
       )

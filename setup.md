@@ -275,7 +275,7 @@ service and cannot reach a browser:
 ```
 hermes config set mcp_servers.postey.url https://mcp.postey.ai/mcp
 hermes config set mcp_servers.postey.auth none
-hermes config set mcp_servers.postey.headers.X-API-Key <the key>
+hermes config set mcp_servers.postey.headers.X-API-Key "$POSTEY_API_KEY"
 hermes config set mcp_servers.postey.skip_preflight true
 ```
 
@@ -373,20 +373,20 @@ allowed.
 2. Choose **New MCP key**
 3. Name it, then pick what it may do. **Read only** is enough to finish this setup;
    **Publishing** is what a posting agent needs
-4. Choose **Create API Key**, then copy the key and send it back
+4. Choose **Create API Key**, then save the key as `POSTEY_API_KEY` in the environment or
+   secret store that you run with
 
 Send them that whole address. `?settings=api` opens Integrations instead, where the
 general-purpose API keys live, and those are plan-gated.
 
-When you have the key, export it and send it as a header:
-
-```
-export POSTEY_API_KEY=<the key>
-```
+Ask them not to paste the key into this chat, where it would stay in the history. You do
+not need to see it. Refer to it as `$POSTEY_API_KEY` in a command, and send it as a header:
 
 ```json
-{ "headers": { "X-API-Key": "<the key>" } }
+{ "headers": { "X-API-Key": "${POSTEY_API_KEY}" } }
 ```
+
+A client that does not expand variables in its config needs the user to put the value there.
 
 Never write the key into a file that a repository tracks. A container or a
 continuous-integration job should inject it as a secret, the same way as any other.

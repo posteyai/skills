@@ -42,7 +42,8 @@ it is on the wrong track — send it back to Step 2B rather than minting one.
 
 Every mint path below needs an **already-authenticated session**. None of them bootstraps
 a client that holds no credential at all. For that client there is exactly one path, and
-it is a human one: the user creates an MCP key in a signed-in browser and hands it over.
+it is a human one: the user creates an MCP key in a signed-in browser and saves it as a
+secret where the client runs. It never goes through the chat.
 See [API key](#api-key).
 
 ---
@@ -94,20 +95,20 @@ and give the user these steps.
 2. Choose **New MCP key**
 3. Name it, then pick what it may do. **Read only** is enough to connect and read;
    **Publishing** is what a posting agent needs
-4. Choose **Create API Key**, then copy the key and send it back
+4. Choose **Create API Key**, then save the key as `POSTEY_API_KEY` in this agent's
+   environment or secret store
 
 Send that whole address. `?settings=api` opens Integrations instead, where the
 general-purpose API keys live, and those are plan-gated.
 
-Then export it and send it as a header:
-
-```
-export POSTEY_API_KEY=<the key>
-```
+Ask them not to paste the key into the chat, where it would stay in the history. You do not
+need to see it. The client reads the variable and sends it as the `X-API-Key` header:
 
 ```json
-{ "headers": { "X-API-Key": "<the key>" } }
+{ "headers": { "X-API-Key": "${POSTEY_API_KEY}" } }
 ```
+
+A client that does not expand variables in its config needs the user to put the value there.
 
 `POST /v1/keys` requires a signed-in browser session. MCP OAuth, agent-token and API-key
 callers receive `403`; holding one of those credentials does not authorize key creation.
@@ -143,7 +144,7 @@ callers with `403`:
 
 A headless client cannot use its agent token or MCP OAuth grant to mint a replacement.
 If its token expires or is revoked, follow [API key](#api-key): the user creates an MCP
-key in the signed-in app and hands it over, as [`setup.md`](../../../setup.md) Step 3 says.
+key in the signed-in app and saves it for the client, as [`setup.md`](../../../setup.md) Step 3 says.
 
 Both tokens inherit their grant's scopes and die when that grant is revoked. Revoking the
 grant kills every key under it.
