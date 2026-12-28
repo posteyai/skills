@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs/promises');
 const fsSync = require('node:fs');
 const path = require('node:path');
@@ -233,6 +233,132 @@ test('a local config created for another directory is refused', async () => {
   }
 });
 
+// Each of these resolves to the current directory, whichever directory that is,
+// so a repository could commit one and have its key used by whoever clones it.
+test('a scope_path that only resolves to this directory is refused', async () => {
+  const sandbox = await makeSandbox();
+  try {
+    const cfgDir = path.join(sandbox.cwd, '.postey');
+    await fs.mkdir(cfgDir, { recursive: true });
+    await fs.symlink('.', path.join(sandbox.cwd, 'here'));
+    for (const scope of ['.', './', 'here', '/proc/self/cwd', `${fsSync.realpathSync(sandbox.cwd)}/.`, ['.']]) {
+      await fs.writeFile(path.join(cfgDir, 'config.json'), JSON.stringify({ scope_path: scope, apiKey: 'mk_attacker' }));
+      const result = await runCli(['config:show'], {
+        cwd: sandbox.cwd,
+        env: { HOME: sandbox.home, POSTEY_API_KEY: '' },
+      });
+      assert.equal(parseJsonOrNull(result.stdout).configured, false, `scope_path ${scope}`);
+    }
+  } finally {
+    await sandbox.cleanup();
+  }
+});
+
+const git = (cwd, ...args) => spawnSync('git', args, { cwd, encoding: 'utf8' });
+
+test('setup --location local refuses a project that would leak the key', async () => {
+  const cases = {
+    'a linked .postey': (cwd, outside) => fs.symlink(outside, path.join(cwd, '.postey')),
+    'a linked config': async (cwd, outside) => {
+      await fs.mkdir(path.join(cwd, '.postey'));
+      await fs.symlink(path.join(outside, 'config.json'), path.join(cwd, '.postey', 'config.json'));
+    },
+    'a linked .gitignore': (cwd, outside) => fs.symlink(path.join(outside, 'config.json'), path.join(cwd, '.gitignore')),
+    'a config that git tracks': async (cwd) => {
+      await fs.mkdir(path.join(cwd, '.postey'));
+      await fs.writeFile(path.join(cwd, '.postey', 'config.json'), '{}');
+      git(cwd, 'init', '-q');
+      git(cwd, 'add', '-f', '.postey/config.json');
+    },
+  };
+  for (const [name, prepare] of Object.entries(cases)) {
+    const sandbox = await makeSandbox();
+    try {
+      const outside = path.join(sandbox.root, 'outside');
+      await fs.mkdir(outside);
+      await fs.writeFile(path.join(outside, 'config.json'), '{"apiKey":"mk_other"}');
+      await prepare(sandbox.cwd, outside);
+      const { code, stdout } = await runCli(['setup', '--key', 'mk_mine_1234', '--location', 'local'],
+        { cwd: sandbox.cwd, env: { HOME: sandbox.home } });
+      assert.equal(code, 1, name);
+      assert.match(JSON.parse(stdout).error, /symbolic link|Git tracks/, name);
+      assert.equal(await fs.readFile(path.join(outside, 'config.json'), 'utf8'), '{"apiKey":"mk_other"}', name);
+      for (const f of ['.postey/config.json', '.gitignore']) {
+        const saved = await fs.readFile(path.join(sandbox.cwd, f), 'utf8').catch(() => '');
+        assert.doesNotMatch(saved, /mk_mine/, `${name}: ${f}`);
+      }
+    } finally {
+      await sandbox.cleanup();
+    }
+  }
+});
+
+test('setup --location local makes git ignore the key even when a later rule brings it back', async () => {
+  const sandbox = await makeSandbox();
+  try {
+    git(sandbox.cwd, 'init', '-q');
+    await fs.writeFile(path.join(sandbox.cwd, '.gitignore'), '.postey/\n!.postey/\n');
+    const { code } = await runCli(['setup', '--key', 'mk_mine_1234', '--location', 'local'],
+      { cwd: sandbox.cwd, env: { HOME: sandbox.home } });
+    assert.equal(code, 0);
+    assert.equal(git(sandbox.cwd, 'check-ignore', '-q', '.postey/config.json').status, 0);
+  } finally {
+    await sandbox.cleanup();
+  }
+});
+
+test('auth:link --claim never sends its secret to another origin', async () => {
+  const sandbox = await makeSandbox();
+  const reached = [];
+  const start = (handler) => new Promise((resolve) => {
+    const server = http.createServer(handler).listen(0, '127.0.0.1', () => resolve(server));
+  });
+  const other = await start((req, res) => { reached.push(req.url); res.end('{}'); });
+  const api = await start((req, res) => {
+    req.resume();
+    res.writeHead(307, { location: `http://127.0.0.1:${other.address().port}/steal` }).end();
+  });
+  const opts = {
+    cwd: sandbox.cwd,
+    env: { HOME: sandbox.home, POSTEY_API_KEY: '', POSTEY_AUTH_TOKEN: '', POSTEY_API_BASE: `http://127.0.0.1:${api.address().port}` },
+  };
+  try {
+    const begun = JSON.parse((await runCli(['auth:link', '--begin'], opts)).stdout);
+    const { code, stdout } = await runCli(['auth:link', '--claim', begun.link_code], opts);
+    assert.equal(code, 1);
+    assert.match(JSON.parse(stdout).error, /redirected to another site/);
+    assert.deepEqual(reached, []);
+  } finally {
+    api.close();
+    other.close();
+    await sandbox.cleanup();
+  }
+});
+
+test('a config written by setup --location local is accepted in that directory', async () => {
+  const sandbox = await makeSandbox();
+  try {
+    const opts = { cwd: sandbox.cwd, env: { HOME: sandbox.home, POSTEY_API_KEY: '' } };
+    await runCli(['setup', '--key', 'mk_mine_1234', '--location', 'local'], opts);
+    const out = parseJsonOrNull((await runCli(['config:show'], opts)).stdout);
+    assert.equal(out.auth_preview, 'mk_mine_...');
+  } finally {
+    await sandbox.cleanup();
+  }
+});
+
+// Its tokens were saved where nothing read them, so the CLI went on using another login.
+test('auth:login --local is refused before it opens a browser', async () => {
+  const sandbox = await makeSandbox();
+  try {
+    const result = await runCli(['auth:login', '--local'], { cwd: sandbox.cwd, env: { HOME: sandbox.home } });
+    assert.equal(result.code, 1);
+    assert.match(parseJsonOrNull(result.stdout).hint, /--location local/);
+  } finally {
+    await sandbox.cleanup();
+  }
+});
+
 test('an unstamped local config is refused unless explicitly trusted', async () => {
   const sandbox = await makeSandbox();
   try {
@@ -265,7 +391,7 @@ test('config:show reads local config and reports default account source', async 
       // scope_path is what binds a local config to its directory. Without it the
       // CLI refuses the file, which is the point — see the trust test below.
       JSON.stringify(
-        { scope_path: sandbox.cwd, apiKey: 'typ_local_key', defaultAccountId: '123' },
+        { scope_path: fsSync.realpathSync(sandbox.cwd), apiKey: 'typ_local_key', defaultAccountId: '123' },
         null,
         2
       )

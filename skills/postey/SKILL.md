@@ -1,6 +1,6 @@
 ---
 name: postey
-version: 3.4.0
+version: 3.4.1
 # No `platforms:` list. The platform set lives on the server and is mirrored into
 # capability-snapshot.json by scripts/refresh-capability-snapshot.js. A copy here
 # would be a fourth hand-maintained list agreeing with the other three and with
@@ -239,11 +239,11 @@ paths: <https://raw.githubusercontent.com/posteyai/skills/main/setup.md>. The ke
 1. **MCP key** — Ask the user to create one at
    https://app.postey.ai?settings=agents&section=advanced — that is **AI & Agents → Advanced**,
    and the key it mints never expires and works on every plan. `?settings=api` opens Integrations
-   instead, where the plan-gated general-purpose keys live. Then:
+   instead, where the plan-gated general-purpose keys live. The key never goes through the chat:
+   the user saves it as `POSTEY_API_KEY` where you run, or types it into this command themselves:
    ```bash
    ${CLAUDE_SKILL_DIR}/scripts/postey.js setup
    ```
-   Or set env var: `export POSTEY_API_KEY=your_key`
 
 2. **Requirements** — Node.js 18+. No other dependencies for the core CLI.
 

@@ -11,12 +11,18 @@ const path = require("path");
 const os = require("os");
 const readline = require("readline");
 const http = require("http");
+const net = require("net");
+const dns = require("dns");
 const { createHash, randomBytes } = require("crypto");
 const { spawn, spawnSync } = require("child_process");
 const {
-  validateMedia, MIME_TYPES, checkMagic, pdfFacts, checkAgainstLimits, fetchLimits, pollUpload,
+  validateMedia, MIME_TYPES, checkMagic, pdfFacts, checkAgainstLimits, fetchLimits, pollUpload, sameOriginFetch,
 } = require("./mediaValidator");
 const { _VIDEO_CAPABLE_PLATFORMS, _VIDEO_CHAR_LIMITS, _which, _detectWhisper, _gcd, _vTruncate, _sanitizeFname, _findVideoFile, _vRun, _buildThumbnail } = require("./videoUtils");
+
+// Windows looks for a program in the current folder before PATH, so a downloaded
+// project could stand in for git or ffmpeg.
+process.env.NoDefaultCurrentDirectoryInExePath = "1";
 
 // Allow overriding API base for tests / self-hosted mocks.
 const API_BASE = process.env.POSTEY_API_BASE || "https://srvr.postey.ai/v1";
@@ -128,25 +134,16 @@ function _resolvedCwd() {
 }
 
 // A local config is only honoured in the directory it was created for.
-// `setup --location local` and `auth:login --local` stamp `scope_path`; a config
-// that arrived by clone, copy or archive carries somebody else's path, and using
-// it would silently authenticate as them and upload to their account.
+// `setup --location local` stamps `scope_path`; a config that arrived by clone,
+// copy or archive carries somebody else's path, and using it would silently
+// authenticate as them and upload to their account.
 function readLocalConfig() {
   const file = LOCAL_CONFIG_PATH();
   const cfg = readConfigFile(file);
   if (!cfg) return null;
-  // realpath both sides: process.cwd() resolves symlinks and a stamped path may
-  // not (/tmp vs /private/tmp on macOS), so a plain string compare rejects a
-  // config that is genuinely this directory's.
-  const real = (d) => {
-    try {
-      return fs.realpathSync(d);
-    } catch {
-      return path.resolve(d);
-    }
-  };
-  const here = real(process.cwd());
-  if (cfg.scope_path && real(cfg.scope_path) === here) return cfg;
+  // Compared as text, never resolved: a committed "." or /proc/self/cwd would
+  // resolve to whatever directory it is read in.
+  if (cfg.scope_path === _resolvedCwd()) return cfg;
   if (process.env.POSTEY_TRUST_LOCAL_CONFIG === "1") return cfg;
   console.error(
     fmt.warn(
@@ -221,7 +218,7 @@ async function refreshAccessToken(refreshToken, clientId) {
     refresh_token: refreshToken,
   });
 
-  const res = await fetch(OAUTH_TOKEN_URL, {
+  const res = await apiFetch(OAUTH_TOKEN_URL, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: body.toString(),
@@ -238,7 +235,7 @@ async function refreshAccessToken(refreshToken, clientId) {
 // Skips registration and returns the override client ID when POSTEY_CLI_CLIENT_ID is set.
 async function registerOAuthClient(redirectUri) {
   if (OAUTH_CLIENT_ID_OVERRIDE) return { client_id: OAUTH_CLIENT_ID_OVERRIDE };
-  const res = await fetch(OAUTH_REGISTER_URL, {
+  const res = await apiFetch(OAUTH_REGISTER_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -399,6 +396,15 @@ async function _parseApiResponseJson(response) {
   try { return text ? JSON.parse(text) : {}; } catch { return { raw: text }; }
 }
 
+async function apiFetch(url, options) {
+  try {
+    return await sameOriginFetch(url, options);
+  } catch (e) {
+    if (e.code === "CROSS_ORIGIN_REDIRECT") error(e.message, { redirected_to: e.redirectedTo });
+    throw e;
+  }
+}
+
 async function apiRequest(method, endpoint, body = null, opts = {}) {
   const { exitOnError = true } = opts;
   const auth = await requireAuth();
@@ -415,7 +421,7 @@ async function apiRequest(method, endpoint, body = null, opts = {}) {
     options.body = JSON.stringify(body);
   }
 
-  const response = await fetch(`${API_BASE}${endpoint}`, options);
+  const response = await apiFetch(`${API_BASE}${endpoint}`, options);
   const data = await _parseApiResponseJson(response);
 
   if (!response.ok) {
@@ -449,7 +455,7 @@ async function uploadFileChunked(filePath, platform, mimeType) {
   process.stderr.write(`[upload] ${filename} (${(fileSize / 1024 / 1024).toFixed(1)} MB) → ${platform}\n`);
 
   // 1. Init a direct-to-S3 session (doc_id 0: no document yet)
-  const initRes = await fetch(`${API_BASE}/media/chunked/init/direct`, {
+  const initRes = await apiFetch(`${API_BASE}/media/chunked/init/direct`, {
     method: "POST",
     headers: { [auth.header]: auth.value, "Content-Type": "application/json" },
     body: JSON.stringify({ filename, file_size: fileSize, platform: mediaPlatform, doc_id: 0 }),
@@ -505,7 +511,7 @@ async function uploadFileChunked(filePath, platform, mimeType) {
     if (!etag) error(`No ETag received for chunk ${i + 1}`);
 
     await withRetries(i, () =>
-      fetch(`${API_BASE}/media/chunked/${upload_id}/progress`, {
+      apiFetch(`${API_BASE}/media/chunked/${upload_id}/progress`, {
         method: "PATCH",
         headers: { [auth.header]: auth.value, "Content-Type": "application/json" },
         body: JSON.stringify({ part_number: i + 1, etag }),
@@ -537,7 +543,7 @@ async function uploadFileChunked(filePath, platform, mimeType) {
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt > 0) await new Promise((r) => setTimeout(r, 1000 * 2 ** (attempt - 1)));
     try {
-      completeRes = await fetch(`${API_BASE}/media/chunked/${upload_id}/complete`, {
+      completeRes = await apiFetch(`${API_BASE}/media/chunked/${upload_id}/complete`, {
         method: "POST",
         headers: { [auth.header]: auth.value },
         signal: AbortSignal.timeout(120000),
@@ -612,6 +618,8 @@ async function _handlePost(argv) {
     return;
   }
 
+  if (isUrl) await assertPublicHttpUrl(argv.video);
+
   // Upload video for video-capable platforms
   let videoUrl = null;
   if (hasVideo) {
@@ -634,7 +642,10 @@ async function _handlePost(argv) {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "postey_vpost_"));
     const thumbOut = path.join(tmpDir, "cover.jpg");
     try {
-      const ff = spawnSync("ffmpeg", ["-ss", String(argv.coverTime), "-i", argv.video, "-vframes", "1", "-q:v", "2", thumbOut, "-y"], { env: mediaEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+      const ffArgs = ["-ss", String(argv.coverTime), "-i", argv.video, "-vframes", "1", "-q:v", "2", thumbOut, "-y"];
+      const ff = isUrl
+        ? await _runOnline("ffmpeg", ["-format_whitelist", VIDEO_FILE_FORMATS, ...ffArgs])
+        : spawnSync("ffmpeg", ffArgs, { env: mediaEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
       if (ff.status === 0 && fs.existsSync(thumbOut)) {
         process.stderr.write("[video:post] uploading cover thumbnail...\n");
         const coverResult = _callSelf("media:upload", "--platform", "INSTAGRAM", "--file", thumbOut);
@@ -644,7 +655,7 @@ async function _handlePost(argv) {
         }
       } else {
         process.stderr.write("Warning: ffmpeg cover extraction failed — posting without cover_url\n");
-        if (ff.stderr) process.stderr.write(ff.stderr.slice(0, 500) + "\n");
+        if (ff.stderr) process.stderr.write(redactUrls(ff.stderr).slice(0, 500) + "\n");
       }
     } finally {
       try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
@@ -752,7 +763,44 @@ function mediaEnv() {
   return rest;
 }
 
-function assertPublicHttpUrl(raw) {
+const PRIVATE_NETS = new net.BlockList();
+for (const [addr, bits] of [
+  ["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8],
+  ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.168.0.0", 16], ["224.0.0.0", 3],
+]) PRIVATE_NETS.addSubnet(addr, bits, "ipv4");
+for (const [addr, bits] of [["::", 127], ["fc00::", 7], ["fe80::", 10], ["fec0::", 10], ["ff00::", 8]]) {
+  PRIVATE_NETS.addSubnet(addr, bits, "ipv6");
+}
+
+// IPv6 forms that carry an IPv4 address: mapped (::ffff:), translated (::ffff:0:),
+// compatible (::), NAT64 (64:ff9b::, 64:ff9b:1::) and 6to4 (2002:). Check the address they reach.
+function embeddedIpv4(ip) {
+  const [head, tail] = new URL(`http://[${ip}]`).hostname.slice(1, -1).split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const words = tail === undefined
+    ? left
+    : [...left, ...Array(8 - left.length - right.length).fill("0"), ...right];
+  const w = words.map((x) => parseInt(x, 16));
+  const dotted = (hi, lo) => [hi >> 8, hi & 255, lo >> 8, lo & 255].join(".");
+  if (w[0] === 0x2002) return dotted(w[1], w[2]);
+  const zero = (from, to) => w.slice(from, to).every((x) => x === 0);
+  if (zero(0, 5) && (w[5] === 0xffff || w[5] === 0)) return dotted(w[6], w[7]);
+  if (zero(0, 4) && w[4] === 0xffff && w[5] === 0) return dotted(w[6], w[7]);
+  if (w[0] === 0x64 && w[1] === 0xff9b && (w[2] === 1 || zero(2, 6))) return dotted(w[6], w[7]);
+  return null;
+}
+
+function isPrivateAddress(ip) {
+  if (net.isIPv4(ip)) return PRIVATE_NETS.check(ip, "ipv4");
+  const v4 = embeddedIpv4(ip.split("%")[0]);
+  if (v4) return PRIVATE_NETS.check(v4, "ipv4");
+  return PRIVATE_NETS.check(ip.split("%")[0], "ipv6");
+}
+
+// Refuses a private URL before anything runs. Redirects, and names that change
+// their answer later, are caught by publicOnlyProxy.
+async function assertPublicHttpUrl(raw) {
   let u;
   try {
     u = new URL(raw);
@@ -762,32 +810,138 @@ function assertPublicHttpUrl(raw) {
   if (u.protocol !== "http:" && u.protocol !== "https:") {
     error("Only http:// and https:// video URLs are supported", { protocol: u.protocol });
   }
-  const host = u.hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  const blocked =
-    host === "localhost" ||
-    host.endsWith(".localhost") ||
-    host === "::1" ||
-    host === "0.0.0.0" ||
-    /^127\./.test(host) ||
-    /^10\./.test(host) ||
-    /^192\.168\./.test(host) ||
-    /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
-    /^169\.254\./.test(host) ||
-    /^f[cd][0-9a-f]{2}:/i.test(host) ||
-    /^fe80:/i.test(host);
+  const host = u.hostname.replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase();
+  let blocked = host === "localhost" || host.endsWith(".localhost");
+  if (!blocked) {
+    let addresses = [host];
+    if (!net.isIP(host)) {
+      // An unresolvable name is left to yt-dlp, which reports it better.
+      const found = await dns.promises.lookup(host, { all: true }).catch(() => []);
+      addresses = found.map((a) => a.address);
+    }
+    blocked = addresses.some(isPrivateAddress);
+  }
   if (blocked) {
     error("Refusing to fetch a private, loopback or link-local address", {
       host,
-      hint: "video transcribe takes a public video URL or a local file path",
+      hint: "Pass a public video URL or a local file path",
     });
   }
   return u;
 }
 
+// dns.lookup, except that a name with any private address fails. Node connects
+// to what this returns, so the address checked is the address used.
+function lookupPublic(host, options, done) {
+  dns.lookup(host, { ...options, all: true, verbatim: false }, (err, found) => {
+    if (!err && found.some((a) => isPrivateAddress(a.address))) err = new Error("private address");
+    if (err || options.all) return done(err, found);
+    done(null, found[0].address, found[0].family);
+  });
+}
+
+// yt-dlp and ffmpeg resolve names and follow redirects themselves, so they fetch
+// through this proxy, which only connects to public addresses.
+async function publicOnlyProxy() {
+  const target = (url) => {
+    const u = new URL(url);
+    const host = u.hostname.replace(/^\[|\]$/g, "");
+    if (net.isIP(host) && isPrivateAddress(host)) throw new Error("private address");
+    // Node drops an address after 250 ms by default, too short for a distant server.
+    return { host, port: u.port || 80, lookup: lookupPublic, autoSelectFamily: true, autoSelectFamilyAttemptTimeout: 5000 };
+  };
+  const refused = (e) => `Postey refused or could not reach this address (${e.code || e.message})`;
+  const sockets = new Set();
+  const track = (s) => sockets.add(s) && s.on("close", () => sockets.delete(s));
+
+  const server = http.createServer((req, res) => {
+    const fail = (e) => (res.headersSent ? res.destroy() : res.writeHead(502, refused(e)).end());
+    try {
+      const { host, pathname, search } = new URL(req.url);
+      const { connection: _, "proxy-connection": __, "proxy-authorization": ___, ...headers } = req.headers;
+      const upstream = http.request(
+        { ...target(req.url), agent: false, method: req.method, path: pathname + search, headers: { ...headers, host } },
+        (r) => {
+          res.writeHead(r.statusCode, r.headers);
+          r.on("error", fail).pipe(res);
+        },
+      );
+      upstream.on("error", fail).on("socket", track);
+      res.on("close", () => upstream.destroy());
+      req.pipe(upstream);
+    } catch (e) {
+      fail(e);
+    }
+  });
+  server.on("connection", track);
+  server.on("connect", (req, client, head) => {
+    const fail = (e) => client.end(`HTTP/1.1 502 ${refused(e)}\r\n\r\n`);
+    client.on("error", () => client.destroy());
+    try {
+      const upstream = net.connect(target(`http://${req.url}`));
+      track(upstream);
+      upstream.once("error", fail);
+      upstream.once("connect", () => {
+        upstream.off("error", fail).on("error", () => client.destroy());
+        client.write("HTTP/1.1 200 Connection established\r\n\r\n");
+        upstream.write(head);
+        upstream.pipe(client).pipe(upstream);
+      });
+      client.on("close", () => upstream.destroy());
+    } catch (e) {
+      fail(e);
+    }
+  });
+  await new Promise((resolve, reject) => server.on("error", reject).listen(0, "127.0.0.1", resolve));
+  const close = () => {
+    server.close();
+    for (const s of sockets) s.destroy();
+  };
+  return { url: `http://127.0.0.1:${server.address().port}`, close };
+}
+
+// A playlist can name tcp:// addresses, which ffmpeg opens without the proxy. So
+// ffmpeg gets plain video files only, and when yt-dlp hands it a stream, no network.
+const VIDEO_FILE_FORMATS = "mov,matroska,avi,flv,asf,mpegts";
+const YT_DLP_ARGS = [
+  "--downloader-args", "ffmpeg_i:-protocol_whitelist file",
+  // The filter leaves out rtmp:// and rtsp:// links, which yt-dlp gives to other programs.
+  "-f", "(bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best)[protocol~='^(http|m3u8|ism)']",
+];
+
+// Runs a tool that fetches a URL we were given.
+async function _runOnline(cmd, args) {
+  const env = mediaEnv();
+  // A proxy the user set stays in charge: their network may need it. ffmpeg reads only
+  // http_proxy, and only an http:// address there, so a SOCKS proxy is no use to it.
+  let own = ["https_proxy", "all_proxy", "http_proxy"].flatMap((k) => [env[k], env[k.toUpperCase()]]).find(Boolean);
+  if (own && !own.includes("://")) own = `http://${own}`;
+  const proxy = own && (cmd !== "ffmpeg" || own.startsWith("http://")) ? null : await publicOnlyProxy();
+  // This drops no_proxy too: it would let a redirect to localhost skip either proxy.
+  for (const k of Object.keys(env)) if (/_proxy$/i.test(k)) delete env[k];
+  env.http_proxy = env.https_proxy = env.all_proxy = proxy?.url || own;
+  // yt-dlp runs the yt-dlp.conf of the current directory, commands included, so
+  // it must not start in a project that somebody else wrote.
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "postey_run_"));
+  try {
+    return await new Promise((resolve) => {
+      const child = spawn(cmd, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+      let stdout = "", stderr = "";
+      child.stdout.setEncoding("utf8").on("data", (d) => { stdout += d; });
+      child.stderr.setEncoding("utf8").on("data", (d) => { stderr += d; });
+      child.on("error", (e) => resolve({ status: null, stdout, stderr: e.message }));
+      child.on("close", (status) => resolve({ status, stdout, stderr }));
+    });
+  } finally {
+    proxy?.close();
+    fs.rmSync(cwd, { recursive: true, force: true });
+  }
+}
+
 async function _handleTranscribe(argv) {
   const input = argv.input;
   const isLocal = !input.startsWith("http://") && !input.startsWith("https://");
-  if (!isLocal) assertPublicHttpUrl(input);
+  if (!isLocal) await assertPublicHttpUrl(input);
 
   const missing = [];
   if (!_which("ffmpeg"))           missing.push("ffmpeg");
@@ -807,10 +961,11 @@ async function _handleTranscribe(argv) {
     if (process.stderr.isTTY) process.stderr.write(`Using local file: ${videoFile}\n`);
   } else {
     if (process.stderr.isTTY) process.stderr.write(`Fetching metadata: ${input}\n`);
-    const tr = spawnSync("yt-dlp", ["--print", "%(title)s", "--no-download", input], { env: mediaEnv(), encoding: "utf8" });
+    const tr = await _runOnline("yt-dlp", ["--print", "%(title)s", "--no-download", input]);
     videoTitle = (tr.status === 0 && tr.stdout) ? tr.stdout.trim().split("\n")[0] : "";
     if (process.stderr.isTTY) process.stderr.write(`Downloading: ${input}\n`);
-    _vRun("yt-dlp", ["-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best", "--merge-output-format", "mp4", "-o", path.join(tmpDir, _sanitizeFname(videoTitle) + ".%(ext)s"), input]);
+    const dl = await _runOnline("yt-dlp", [...YT_DLP_ARGS, "--merge-output-format", "mp4", "-o", path.resolve(tmpDir, _sanitizeFname(videoTitle) + ".%(ext)s"), input]);
+    if (dl.status !== 0) error(`'yt-dlp' exited with code ${dl.status}`, { stderr: redactUrls(dl.stderr).slice(0, 500) });
     videoFile = _findVideoFile(tmpDir);
   }
 
@@ -1292,7 +1447,11 @@ function parseTagIds(value) {
 
 async function cmdAuthLogin(args) {
   const parsed = parseArgs(args, { global: "boolean", local: "boolean" });
-  const useLocal = parsed.local === true;
+  if (parsed.local) {
+    error("auth:login --local is no longer supported", {
+      hint: "A login is saved for your user, not for one project. For a project's own credential, run: postey.js setup --key <key> --location local",
+    });
+  }
 
   // 1. Start local callback server on the fixed port
   const server = http.createServer();
@@ -1420,7 +1579,7 @@ async function cmdAuthLogin(args) {
 
   let tokenData;
   try {
-    const tokenRes = await fetch(OAUTH_TOKEN_URL, {
+    const tokenRes = await apiFetch(OAUTH_TOKEN_URL, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: tokenBody.toString(),
@@ -1447,20 +1606,8 @@ async function cmdAuthLogin(args) {
     scope:         tokenData.scope || OAUTH_SCOPES,
   };
 
-  // Honor --local flag; otherwise always global for tokens
-  if (useLocal) {
-    const localPath = LOCAL_CONFIG_PATH();
-    const existing  = readConfigFile(localPath) || {};
-    // scope_path binds this config to the directory it was written for.
-    writeConfig(localPath, { ...existing, scope_path: _resolvedCwd(), oauth: oauthEntry });
-    // This file now holds a refresh token, which outlives the access token.
-    // cmdSetup guarded its API key this way and the OAuth path never did.
-    await _setupGitignore(true, true);
-    console.error(fmt.success(`Tokens saved to ${fmt.dim(localPath)}`));
-  } else {
-    saveOAuthConfig(oauthEntry);
-    console.error(fmt.success(`Tokens saved to ${fmt.dim(GLOBAL_CONFIG_FILE)}`));
-  }
+  saveOAuthConfig(oauthEntry);
+  console.error(fmt.success(`Tokens saved to ${fmt.dim(GLOBAL_CONFIG_FILE)}`));
 
   console.error(fmt.success(`Logged in as ${fmt.bold(sub)}`));
   console.error("");
@@ -1545,7 +1692,7 @@ async function _promptApiKey(parsed, isNonInteractive) {
   // an unattended agent blocks forever instead of failing.
   if (!apiKey && !process.stdin.isTTY) {
     error("--key is required: stdin is not a terminal, so there is nobody to prompt", {
-      actions: ["postey.js setup --key <the key> --location global"],
+      actions: ["Ask the user to save the key as POSTEY_API_KEY where this agent runs. The CLI reads it, so setup is not needed"],
       api_key_url: API_KEY_URL,
     });
   }
@@ -1581,12 +1728,33 @@ async function _resolveLocation(isNonInteractive, parsed) {
   return location;
 }
 
+const gitOnLocalConfig = (...args) =>
+  spawnSync("git", ["-c", "core.fsmonitor=false", ...args, "--", LOCAL_CONFIG_FILE], { stdio: "ignore" }).status;
+
+// A downloaded project can come with these as links to files outside it, or with a
+// .postey/config.json that git tracks and would commit with the key inside.
+function _refuseUnsafeProject() {
+  const link = [LOCAL_CONFIG_DIR, LOCAL_CONFIG_FILE, ".gitignore"]
+    .find((f) => fs.lstatSync(f, { throwIfNoEntry: false })?.isSymbolicLink());
+  if (link) {
+    error(`${link} is a symbolic link, so no key was saved`, { hint: "Remove the link, or run setup with --location global" });
+  }
+  if (gitOnLocalConfig("ls-files", "--error-unmatch") === 0) {
+    error(`Git tracks ${LOCAL_CONFIG_FILE} and would commit your key, so it was not saved`, {
+      hint: `Run 'git rm --cached ${LOCAL_CONFIG_FILE}' first, or run setup with --location global`,
+    });
+  }
+}
+
 async function _setupGitignore(isLocal, isNonInteractive) {
   if (!isLocal) return;
   const gitignorePath = path.join(process.cwd(), ".gitignore");
   if (fs.existsSync(gitignorePath)) {
     const gitignore = fs.readFileSync(gitignorePath, "utf-8");
-    if (!gitignore.includes(".postey/") && !gitignore.includes(".postey\n")) {
+    // In a repository git answers (0 or 1), because a "!.postey/" line undoes the rule.
+    const status = gitOnLocalConfig("check-ignore", "-q");
+    const ignored = status === 0 || (status !== 1 && (gitignore.includes(".postey/") || gitignore.includes(".postey\n")));
+    if (!ignored) {
       if (isNonInteractive) {
         fs.appendFileSync(gitignorePath, "\n# Postey config (contains API key)\n.postey/\n");
         console.error(fmt.success("Added .postey/ to .gitignore"));
@@ -1626,6 +1794,7 @@ async function cmdSetup(args) {
   const location = await _resolveLocation(isNonInteractive, parsed);
   const isLocal = location === "local" || location === "2";
   const configPath = isLocal ? path.join(process.cwd(), LOCAL_CONFIG_FILE) : GLOBAL_CONFIG_FILE;
+  if (isLocal) _refuseUnsafeProject();
 
   const existingConfig = readConfigFile(configPath) || {};
   writeConfig(configPath, {
@@ -1959,7 +2128,7 @@ async function cmdAuthLink(args) {
     });
   }
 
-  const res = await fetch(`${API_BASE}/auth/mcp/cli-link/claim`, {
+  const res = await apiFetch(`${API_BASE}/auth/mcp/cli-link/claim`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ link_code: code, code_verifier: pending.verifier }),
@@ -2036,4 +2205,4 @@ if (require.main === module) {
   main();
 }
 
-module.exports = { SOCIAL_PLATFORMS };
+module.exports = { SOCIAL_PLATFORMS, isPrivateAddress, publicOnlyProxy };

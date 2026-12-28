@@ -11,7 +11,7 @@
       "source": "./skills/postey",
       "displayName": "Postey",
       "description": "AI social media manager. Write a post for each network, then publish or schedule it to X, LinkedIn, Instagram, TikTok, YouTube, Threads, Bluesky, Facebook and Pinterest once you approve. This is the main plugin; content flows ship as optional packs.",
-      "version": "3.4.0",
+      "version": "3.4.1",
       "author": {
         "name": "Postey",
         "url": "https://postey.ai"
@@ -70,7 +70,7 @@
       "name": "postey-video",
       "source": "./skills/postey-video",
       "description": "Video pack for Postey: transcribe a video and turn it into per-platform posts. Requires the postey skill.",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "author": {
         "name": "Postey",
         "url": "https://postey.ai"
